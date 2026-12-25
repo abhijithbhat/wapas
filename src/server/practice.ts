@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import type { Server as HttpServer } from 'node:http'
+import type { IncomingMessage, Server as HttpServer } from 'node:http'
+import { isIPv4 } from 'node:net'
 import express, { type Express, type ErrorRequestHandler } from 'express'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
@@ -7,6 +8,8 @@ import { languages } from '../languages.ts'
 import type { ClientEvents, Invite, Reply, Role, ServerEvents } from '../protocol.ts'
 import { maxText } from '../room.ts'
 import { RoomGuard, roomLifetime } from './guard.ts'
+import type { Gateway } from './gateway.ts'
+import { Speech } from './speech.ts'
 
 const stamp = { roomId: z.uuid(), generation: z.int().nonnegative() }
 const text = z.string().max(maxText).refine(s => !!s.trim())
@@ -22,41 +25,107 @@ const send = z.strictObject({
   ...stamp, questionId: z.uuid(), revision, draftVersion: z.int().nonnegative(), language, text,
   interim: z.boolean().default(false),
 })
+const speak = send.extend({ voice: z.string().max(48) })
 
 const token = () => randomBytes(32).toString('base64url')
 const credential = z.string().regex(/^[a-zA-Z0-9_-]{43}$/)
 export const inviteLifetime = 5 * 60 * 1000
 type Peer = Socket<ClientEvents, ServerEvents>
 type Seat = { session: string; socket: Peer | null }
-type Conversation = {
+export type Conversation = {
   participant: Seat
   family: Seat | null
   invite: Invite | null
   expiresAt: number
   guard: RoomGuard
   replies: Reply[]
+  optIn: boolean
+  code: string | null
+  speech: Speech | null
 }
 
 function publish(c: Conversation) {
   const room = c.guard.room
   if (room.closed) return
-  const shared = { room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.replies }
-  c.participant.socket?.emit('snapshot', { ...shared, role: 'participant', invite: c.invite })
-  c.family?.socket?.emit('snapshot', { ...shared, role: 'family', invite: null })
+  const shared = {
+    room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.replies,
+    live: !!c.speech?.live, playing: !!c.speech?.playing,
+  }
+  c.participant.socket?.emit('snapshot', { ...shared, role: 'participant', invite: c.invite, operatorCode: c.code })
+  c.family?.socket?.emit('snapshot', { ...shared, role: 'family', invite: null, operatorCode: null })
 }
 
-export function practice(app: Express, http: HttpServer, now = Date.now) {
+export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, port?: number) {
   const rooms = new Set<Conversation>()
-  const sameOrigin = (origin?: string, host?: string) => !!host && origin === 'http://' + host
+  function sameOrigin({ headers }: IncomingMessage) {
+    const { origin, host } = headers
+    const site = headers['sec-fetch-site']
+    if (!host || origin !== 'http://' + host || (site && site !== 'same-origin')) return false
+    const [name, number, extra] = host.split(':')
+    if (!name || extra !== undefined || (port && (number ?? '80') !== String(port))) return false
+    return name === 'localhost' || name === '127.0.0.1' || (!gateway && isIPv4(name))
+  }
   const io = new Server<ClientEvents, ServerEvents>(http, {
     serveClient: false, maxHttpBufferSize: 16_384, transports: ['websocket'],
     // A phone losing connectivity can leave the TCP connection half-open.
     pingInterval: 3000, pingTimeout: 5000,
-    allowRequest: (req, done) => done(null, sameOrigin(req.headers.origin, req.headers.host)),
+    allowRequest: (req, done) => done(null, sameOrigin(req)),
   })
+
+  function disable(c: Conversation) {
+    if (!c.speech) return
+    c.speech.cancel()
+    c.speech = null
+    gateway?.disable()
+  }
+
+  function update(c: Conversation) {
+    if (c.speech && !c.speech.live) disable(c)
+    if (gateway && !gateway.depleted && c.optIn && c.participant.socket && c.family?.socket && !c.speech) {
+      c.code ??= randomBytes(6).toString('hex')
+    } else c.code = null
+    publish(c)
+  }
+
+  // This function is handed to the loopback server's terminal only.
+  function operator(input: string) {
+    const line = input.trim()
+    if (!line) return ''
+    sweep()
+    if (!gateway) return 'Practice only'
+    const active = [...rooms].find(c => c.speech)
+    if (line === 'off') {
+      if (active) {
+        disable(active)
+        update(active)
+      }
+      return 'Practice'
+    }
+    if (line === 'status') {
+      const { attempts, reserved, bytes } = gateway.status
+      return [active ? 'Live' : 'Practice', attempts + '/5 attempts', bytes + ' bytes',
+        reserved + '/5 credits reserved (estimate)'].join(' · ')
+    }
+    const match = /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    if (!match) return 'Unavailable · Use status, off, or live <code> verified-5 after checking Indus.'
+    if (active) return 'Unavailable · Live is already active. Type off to stop.'
+    if (gateway.depleted) return 'Unavailable · Local test limit reached. Check status and Indus.'
+    if (gateway.busy) return 'Unavailable · Waiting for the previous request to stop.'
+    const c = [...rooms].find(r => r.code === match[1])
+    if (!c || !c.optIn || !c.participant.socket?.connected || !c.family?.socket?.connected) {
+      return 'Unavailable · Connect both people with family playback allowed. Use the current code from the participant screen.'
+    }
+    if (!gateway.enable(c.guard.room.roomId, match[2]!)) {
+      return 'Unavailable · Cannot load SARVAM_API_KEY. Check the server environment or the project’s .env.local in development.'
+    }
+    c.speech = new Speech(c, gateway, now, () => update(c))
+    update(c)
+    return 'Live · up to 5 minutes · off to stop'
+  }
 
   function close(c: Conversation, reason: 'expired' | 'ended' | 'left') {
     if (!rooms.delete(c)) return
+    disable(c)
     c.guard.change({ type: 'closed' })
     c.invite = null
     c.replies.length = 0
@@ -73,7 +142,9 @@ export function practice(app: Express, http: HttpServer, now = Date.now) {
   function sweep() {
     for (const c of rooms) {
       if (c.expiresAt <= now() || c.guard.room.closed) close(c, 'expired')
-      else if (c.invite && c.invite.expiresAt <= now()) {
+      else if (c.speech) {
+        if (c.speech.sweep() || !c.speech.live) update(c)
+      } else if (c.invite && c.invite.expiresAt <= now()) {
         c.invite = null
         publish(c)
       }
@@ -92,7 +163,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now) {
 
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store')
-    if (req.method === 'POST' && (!sameOrigin(req.headers.origin, req.headers.host) || !req.is('json'))) {
+    if ((req.headers.origin && !sameOrigin(req)) || (req.method === 'POST' && (!sameOrigin(req) || !req.is('json')))) {
       return void res.sendStatus(403)
     }
     sweep()
@@ -105,15 +176,19 @@ export function practice(app: Express, http: HttpServer, now = Date.now) {
     if (rooms.size >= 32) return void res.sendStatus(503)
     const expiresAt = now() + roomLifetime
     const participant = { session: token(), socket: null }
-    rooms.add({ guard: new RoomGuard(now), participant, family: null, invite: issue(expiresAt), expiresAt, replies: [] })
+    rooms.add({
+      guard: new RoomGuard(now), participant, family: null, invite: issue(expiresAt), expiresAt,
+      replies: [], optIn: false, code: null, speech: null,
+    })
     res.status(201).json({ session: participant.session, expiresAt })
   })
   app.post('/api/join', (req, res) => {
-    const parsed = z.strictObject({ invite: credential }).safeParse(req.body)
+    const parsed = z.strictObject({ invite: credential, playback: z.boolean().default(false) }).safeParse(req.body)
     const c = parsed.success && [...rooms].find(x => x.invite?.token === parsed.data.invite)
     if (!c || !c.invite || c.family || c.invite.expiresAt <= now()) return void res.sendStatus(410)
     // Consume synchronously, before replying or notifying the participant.
     c.invite = null
+    c.optIn = parsed.data.playback
     c.family = { session: token(), socket: null }
     publish(c)
     res.json({ session: c.family.session, expiresAt: c.expiresAt })
@@ -145,9 +220,10 @@ export function practice(app: Express, http: HttpServer, now = Date.now) {
     }
     socket.on('disconnect', () => {
       if (seat.socket !== socket) return
+      disable(c)
       seat.socket = null
       guard.change({ type: 'interrupted' })
-      publish(c)
+      update(c)
     })
     socket.on('input', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
@@ -155,22 +231,46 @@ export function practice(app: Express, http: HttpServer, now = Date.now) {
       if (role !== 'family' || !event.success || !c.participant.socket) return ack(false)
       const before = guard.room
       guard.change(event.data)
+      if (guard.room !== before) c.speech?.cancel()
       ack(guard.room !== before)
-      publish(c)
+      update(c)
     })
+    const canAnswer = (review: { questionId: string; revision: number }) =>
+      role === 'participant' && c.family?.socket?.connected && c.replies.length < 64 &&
+      !c.replies.some(r => !r.interim && r.source.id === review.questionId && r.source.revision === review.revision)
     socket.on('send', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const parsed = send.safeParse(raw)
-      if (role !== 'participant' || !parsed.success || !c.family?.socket || c.replies.length >= 64) return ack(false)
+      if (!parsed.success || !canAnswer(parsed.data)) return ack(false)
       const { interim, ...review } = parsed.data
-      if (c.replies.some(r => !r.interim && r.source.id === review.questionId &&
-          r.source.revision === review.revision)) return ack(false)
       const ticket = guard.sendText({ ...review, voice: 'text' })
       const source = ticket && guard.room.questions.find(q => q.id === ticket.questionId)
       if (!ticket || !source) return ack(false)
+      c.speech?.cancel()
       c.replies.push({ source, sendId: ticket.sendId, text: ticket.text, language: ticket.language, interim })
       ack(true)
-      publish(c)
+      update(c)
+    })
+    socket.on('speak', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const parsed = speak.safeParse(raw)
+      if (!c.speech || !parsed.success || !canAnswer(parsed.data)) return ack(false)
+      const { interim, ...review } = parsed.data
+      void c.speech.speak(review, interim, ack)
+    })
+    socket.on('cancelSpeech', version => {
+      if (active() && role === 'participant' && Number.isSafeInteger(version)) {
+        c.speech?.cancel(version)
+        update(c)
+      }
+    })
+    socket.on('play', async (id, ack) => {
+      if (typeof ack !== 'function') return
+      if (!active() || role !== 'family' || !c.speech) return ack(false)
+      ack(await c.speech.play(id))
+    })
+    socket.on('playback', (id, state) => {
+      if (active() && role === 'family') c.speech?.playback(id, state)
     })
     socket.on('command', (command, ack) => {
       if (typeof ack !== 'function' || !active()) return
@@ -186,7 +286,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now) {
         publish(c)
       } else ack(false)
     })
-    publish(c)
+    update(c)
   })
-  return io
+  return { io, operator }
 }

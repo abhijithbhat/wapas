@@ -1,10 +1,12 @@
-import type { Input, Question, Review, Room } from './room.ts'
+import type { Input, Question, Review, Room, Ticket } from './room.ts'
 
 export type Role = 'participant' | 'family'
 export type Access = { session: string; expiresAt: number }
 export type Invite = { token: string; expiresAt: number }
 export type TextSend = Omit<Review, 'voice'> & { interim?: boolean }
-export type Reply = Pick<Review, 'language' | 'text'> & { sendId: string; source: Question; interim: boolean }
+export type Reply = Pick<Review, 'language' | 'text'> & {
+  sendId: string; source: Question; interim: boolean; voice?: string
+}
 export type Snapshot = {
   room: Room
   role: Role
@@ -12,16 +14,26 @@ export type Snapshot = {
   joined: boolean
   invite: Invite | null
   replies: readonly Reply[]
+  live: boolean
+  operatorCode: string | null
+  playing: boolean
 }
 export type Command = 'invite' | 'revoke' | 'end' | 'leave'
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
   input: (event: Input, reply: Ack) => void
   send: (review: TextSend, reply: Ack) => void
+  speak: (review: Review & { interim: boolean }, reply: Ack) => void
+  cancelSpeech: (version: number) => void
+  play: (sendId: string, reply: Ack) => void
+  playback: (sendId: string, state: 'started' | 'finished' | 'failed') => void
   command: (action: Command, reply: Ack) => void
 }
 
 export interface ServerEvents {
   snapshot: (state: Snapshot) => void
+  current: (ticket: Ticket, reply: Ack) => void
+  clip: (ticket: Ticket, audio: ArrayBuffer) => void
+  stop: (sendId: string) => void
   ended: (reason: 'expired' | 'ended' | 'left') => void
 }

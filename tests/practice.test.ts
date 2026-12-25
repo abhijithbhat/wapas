@@ -1,21 +1,24 @@
 import { createServer } from 'node:http'
 import express from 'express'
 import { io, type Socket } from 'socket.io-client'
-import { expect, test, type TestContext } from 'vitest'
-import { at } from '../src/room.ts'
+import { expect, test, vi, type TestContext } from 'vitest'
+import { at, type Ticket } from '../src/room.ts'
 import type { Access, ClientEvents, ServerEvents, Snapshot } from '../src/protocol.ts'
 import { inviteLifetime, practice } from '../src/server/practice.ts'
 import { roomLifetime } from '../src/server/guard.ts'
+import { Gateway, liveLifetime } from '../src/server/gateway.ts'
+import { deferred, success } from './wav.ts'
 
 type Client = Socket<ServerEvents, ClientEvents>
 const snapshot = (socket: Client) => new Promise<Snapshot>(resolve => socket.once('snapshot', resolve))
 const ended = (socket: Client) => new Promise<string>(resolve => socket.once('ended', resolve))
 
-async function setup({ onTestFinished }: TestContext) {
+async function setup({ onTestFinished }: TestContext, send?: typeof fetch, readKey = (): string | undefined => 'fixture') {
   let time = 0
   const app = express()
   const http = createServer(app)
-  const server = practice(app, http, () => time)
+  const gateway = send && new Gateway(readKey, send, () => time)
+  const { io: server, operator } = practice(app, http, () => time, gateway)
   const clients: Client[] = []
   onTestFinished(async () => {
     for (const client of clients) client.disconnect()
@@ -33,9 +36,9 @@ async function setup({ onTestFinished }: TestContext) {
       method: 'POST', headers: { 'content-type': 'application/json', origin: from }, body: JSON.stringify(body),
     })
   }
-  function connect(session: string) {
+  function connect(session: string, from = origin) {
     const socket: Client = io(origin, {
-      auth: { session }, transports: ['websocket'], extraHeaders: { origin }, reconnection: false, forceNew: true,
+      auth: { session }, transports: ['websocket'], extraHeaders: { origin: from }, reconnection: false, forceNew: true,
     })
     clients.push(socket)
     return socket
@@ -46,7 +49,7 @@ async function setup({ onTestFinished }: TestContext) {
   const access: Access = await res.json()
   const participant = connect(access.session)
   const initial = await snapshot(participant)
-  return { connect, post, access, participant, initial, invite: initial.invite!.token, advance: (n: number) => { time += n } }
+  return { connect, post, access, participant, initial, operator, invite: initial.invite!.token, advance: (n: number) => { time += n } }
 }
 
 test('invites are distinct from sessions, role-scoped, revocable and atomically single-use', async ctx => {
@@ -138,4 +141,204 @@ test('only participant sends, stale and duplicate events fail, reconnect keeps t
   await resumed.emitWithAck('command', 'end')
   expect(await closed).toBe('ended')
   expect(await ended(connect(member.session))).toBe('expired')
+})
+
+async function paired(ctx: TestContext, send: typeof fetch, playback = true, readKey?: () => string | undefined) {
+  const base = await setup(ctx, send, readKey)
+  const { participant, post, connect, invite, operator } = base
+  const member: Access = await (await post('join', { invite, playback })).json()
+  const family = connect(member.session)
+  const first = await snapshot(family)
+  expect(first.operatorCode).toBeNull()
+  expect(first.live).toBe(false)
+  const start = snapshot(family)
+  await family.emitWithAck('input', { ...at(first.room), type: 'inputStarted' })
+  const asked = new Promise<Snapshot>(resolve => {
+    function received(view: Snapshot) {
+      if (!view.room.questions.length) return
+      participant.off('snapshot', received)
+      resolve(view)
+    }
+    participant.on('snapshot', received)
+  })
+  await family.emitWithAck('input', {
+    ...at((await start).room), type: 'confirmed', language: 'kn-IN', text: 'ಭಾನುವಾರ ಬರಲಾ?',
+  })
+  const { room, operatorCode } = await asked
+  const review = {
+    ...at(room), questionId: room.questions[0]!.id, revision: 1, draftVersion: 2, interim: false,
+    language: 'ml-IN', text: 'ഞായറാഴ്ച വരൂ.', voice: 'anagha_ml_companion',
+  } as const
+  const enable = () => operator('live ' + operatorCode + ' verified-5')
+  return { ...base, family, member, room, review, operatorCode, enable }
+}
+
+function nextClip(socket: Client) {
+  return new Promise<{ ticket: Ticket; audio: ArrayBuffer }>(resolve => {
+    socket.once('clip', (ticket, audio) => resolve({ ticket, audio }))
+  })
+}
+
+test('cross-origin HTTP and sockets, unpaired rooms and absent family consent cannot authorize spend', async ctx => {
+  const send = vi.fn(async () => success())
+  const { participant, operatorCode, review, enable, post, access, connect } = await paired(ctx, send, false)
+  expect(operatorCode).toBeNull()
+  expect(enable()).toMatch(/^Unavailable/)
+  expect((await post('rooms', {}, 'https://elsewhere.invalid')).status).toBe(403)
+  expect((await post('text-to-speech', {})).status).toBe(404)
+  const bad = connect(access.session, 'https://elsewhere.invalid')
+  await new Promise<void>(resolve => bad.once('connect_error', () => resolve()))
+  expect(await participant.emitWithAck('speak', review)).toBe(false)
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('operator ignores blank lines and distinguishes stale codes from key setup without leaking input', async ctx => {
+  const send = vi.fn(async () => success())
+  const readKey = vi.fn((): string | undefined => { throw new Error('sensitive file error') })
+  const { operator, operatorCode, enable, participant, review } = await paired(ctx, send, true, readKey)
+  expect(operator('   ')).toBe('')
+  expect(operator('live invalid verified-5')).toContain('live <code> verified-5')
+  const stale = (operatorCode![0] === '0' ? '1' : '0') + operatorCode!.slice(1)
+  expect(operator('live ' + stale + ' verified-5')).toContain('current code')
+  expect(readKey).not.toHaveBeenCalled()
+  const failure = enable()
+  expect(failure).toContain('SARVAM_API_KEY')
+  expect(failure.includes(operatorCode!)).toBe(false)
+  expect(failure).not.toContain('sensitive file error')
+  readKey.mockReturnValue(undefined)
+  expect(enable()).toBe(failure)
+  expect(operator('status')).toContain('Practice · 0/5 attempts')
+  expect(await participant.emitWithAck('speak', review)).toBe(false)
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('operator selects one paired room, participant approves and only family gets one playable clip', async ctx => {
+  const send = vi.fn(async () => success())
+  const { participant, family, member, post, connect, operator, operatorCode, enable, review } = await paired(ctx, send)
+  expect(await participant.emitWithAck('speak', review)).toBe(false)
+  expect(operator('live ' + operatorCode)).toContain('live <code> verified-5')
+  expect(operator('live invalid verified-5')).toContain('live <code> verified-5')
+  expect(enable()).toContain('Live')
+  expect(enable()).toContain('already active')
+  expect(await family.emitWithAck('speak', review)).toBe(false)
+  const otherAccess: Access = await (await post('rooms', {})).json()
+  const other = connect(otherAccess.session)
+  const view = await snapshot(other)
+  expect(view.live).toBe(false)
+  expect(await other.emitWithAck('speak', review)).toBe(false)
+  expect(await participant.emitWithAck('speak', { ...review, voice: 'chaitra_kn_conversation' })).toBe(false)
+  expect(send).not.toHaveBeenCalled()
+  const unexpected = vi.fn()
+  participant.on('clip', unexpected)
+  other.on('clip', unexpected)
+  participant.on('current', (ticket, ack) => ack(ticket.text === review.text))
+  const ready = nextClip(family)
+  const fresh = { ...review, draftVersion: 3 }
+  const result = participant.emitWithAck('speak', fresh)
+  expect(await participant.emitWithAck('speak', fresh)).toBe(false)
+  const { ticket, audio } = await ready
+  expect(audio.byteLength).toBe(8)
+  expect(ticket.voice).toBe(review.voice)
+  expect(ticket.text).toBe(review.text)
+  expect(await participant.emitWithAck('play', ticket.sendId)).toBe(false)
+  expect(await other.emitWithAck('play', ticket.sendId)).toBe(false)
+  expect(await family.emitWithAck('play', ticket.sendId)).toBe(true)
+  expect(await family.emitWithAck('play', ticket.sendId)).toBe(false)
+  const published = snapshot(family)
+  family.emit('playback', ticket.sendId, 'started')
+  expect(await result).toBe(true)
+  const reply = (await published).replies[0]!
+  expect(reply.text).toBe(review.text)
+  expect(reply.source.id === review.questionId).toBe(true)
+  expect(reply.voice).toBe(review.voice)
+  expect('audio' in reply).toBe(false)
+  family.emit('playback', ticket.sendId, 'finished')
+  expect(await participant.emitWithAck('speak', { ...fresh, draftVersion: 4 })).toBe(false)
+  const away = snapshot(participant)
+  family.disconnect()
+  await away
+  const resumed = connect(member.session)
+  resumed.on('clip', unexpected)
+  const after = await snapshot(resumed)
+  expect(after.live).toBe(false)
+  expect(after.replies).toHaveLength(1)
+  expect(await resumed.emitWithAck('play', ticket.sendId)).toBe(false)
+  expect(unexpected).not.toHaveBeenCalled()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(operator('status')).toContain('1/5 credits')
+})
+
+for (const action of ['interrupt', 'edit', 'off', 'expiry', 'disconnect', 'close']) {
+  test(action + ' aborts delayed synthesis and suppresses delivery', async ctx => {
+    const response = deferred<Response>()
+    const requested = deferred<AbortSignal>()
+    const send = vi.fn<typeof fetch>((_, init) => {
+      requested.resolve(init!.signal!)
+      return response.promise
+    })
+    const { participant, family, review, room, operator, enable, advance } = await paired(ctx, send)
+    enable()
+    const clip = vi.fn()
+    family.on('clip', clip)
+    participant.on('current', (_, ack) => ack(true))
+    const result = participant.emitWithAck('speak', review).catch(() => false)
+    const signal = await requested.promise
+    if (action === 'interrupt') await family.emitWithAck('input', { ...at(room), type: 'inputStarted' })
+    if (action === 'edit') participant.emit('cancelSpeech', review.draftVersion)
+    if (action === 'off') expect(operator('off')).toBe('Practice')
+    if (action === 'expiry') {
+      advance(liveLifetime)
+      expect(operator('status')).toContain('Practice')
+    }
+    if (action === 'disconnect') family.disconnect()
+    if (action === 'close') await participant.emitWithAck('command', 'end')
+    expect(await result).toBe(false)
+    expect(signal.aborted).toBe(true)
+    response.resolve(success())
+    if (action !== 'close') expect(await participant.emitWithAck('command', 'revoke')).toBe(false)
+    expect(clip).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+}
+
+test('the originating participant tab can reject a late result before audio is released', async ctx => {
+  const send = vi.fn(async () => success())
+  const { participant, family, review, enable } = await paired(ctx, send)
+  enable()
+  const clip = vi.fn()
+  family.on('clip', clip)
+  participant.on('current', (_, ack) => ack(false))
+  expect(await participant.emitWithAck('speak', review)).toBe(false)
+  expect(await participant.emitWithAck('speak', review)).toBe(false)
+  expect(clip).not.toHaveBeenCalled()
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+test('an intervening question revokes an already dispatched clip before Play', async ctx => {
+  const { family, participant, review, enable, room } = await paired(ctx, async () => success())
+  enable()
+  participant.on('current', (_, ack) => ack(true))
+  const ready = nextClip(family)
+  const result = participant.emitWithAck('speak', review)
+  const { ticket } = await ready
+  const stopped = new Promise<string>(resolve => family.once('stop', resolve))
+  await family.emitWithAck('input', { ...at(room), type: 'inputStarted' })
+  expect(await stopped === ticket.sendId).toBe(true)
+  expect(await family.emitWithAck('play', ticket.sendId)).toBe(false)
+  expect(await result).toBe(false)
+})
+
+test('a change in the participant tab while waiting for a gesture denies the final play grant', async ctx => {
+  const { family, participant, review, enable } = await paired(ctx, async () => success())
+  enable()
+  let approved = true
+  participant.on('current', (_, ack) => ack(approved))
+  const ready = nextClip(family)
+  const result = participant.emitWithAck('speak', review)
+  const { ticket } = await ready
+  approved = false
+  expect(await family.emitWithAck('play', ticket.sendId)).toBe(false)
+  expect(await result).toBe(false)
+  approved = true
+  expect(await family.emitWithAck('play', ticket.sendId)).toBe(false)
 })

@@ -4,14 +4,17 @@ import { languages, type Language } from '../languages.ts'
 import type { Invite } from '../protocol.ts'
 import type { Words } from './copy.ts'
 
-export function LanguageChoice({ label, value, change }: {
+export function LanguageChoice({ label, value, change, auto }: {
   label: string; value: Language; change: (language: Language) => void
+  auto?: { label: string; active: boolean; choose: () => void }
 }) {
   return <label className="picker">
     <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
       <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
     </svg>
-    <select aria-label={label} value={value} lang={value} onChange={event => change(event.target.value as Language)}>
+    <select aria-label={label} value={auto?.active ? 'auto' : value} lang={auto?.active ? undefined : value}
+      onChange={event => event.target.value === 'auto' ? auto?.choose() : change(event.target.value as Language)}>
+      {auto && <option value="auto">{auto.label}</option>}
       {languages.map(l => <option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}
     </select>
   </label>

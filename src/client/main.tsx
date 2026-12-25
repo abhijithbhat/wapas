@@ -6,24 +6,32 @@ import { copy } from './copy.ts'
 import { Arrow, InvitePanel, LanguageChoice } from './controls.tsx'
 import { Family, Participant } from './conversation.tsx'
 import { enter, launch, remember, useRoom } from './session.ts'
+import { Playback } from './playback.ts'
 import './style.css'
 
 type Exit = 'expired' | 'ended' | 'left'
 
-function Room({ access, locale, end }: { access: Access; locale: Language; end: (reason: Exit) => void }) {
-  const { local, online, busy, act, failed, request, retry } = useRoom(access, locale, end)
+function Room({ access, locale, end, player, header }: {
+  access: Access; locale: Language; end: (reason: Exit) => void
+  player: Playback; header: (live: boolean) => React.ReactNode
+}) {
+  const { local, online, busy, act, failed, request, retry, speak, speech, waiting } = useRoom(access, locale, end, player)
   const [confirm, setConfirm] = useState(false)
   const t = copy[locale]
   function command(action: Command) {
+    if (action === 'leave') player.startInput()
+    if (action === 'end') act({ type: 'pause' })
     void request(s => s.emitWithAck('command', action))
   }
   const family = local?.view.role === 'family'
   const leave = family ? t.leave : t.end
   const linked = !!local?.view.paired && online
+  const live = linked && !!local?.view.live
   const props = local && {
     t, state: local.state, act, request, busy, replies: local.view.replies, canSend: linked && !busy,
+    live, speak, speech, playing: local.view.playing,
   }
-  return <main className="room stack">
+  return <>{header(live)}<main className="room stack">
     {!online ? <div className="row notice" role="status">
       {local ? t.reconnect : t.connecting}<button className="quiet" onClick={retry}>{t.retry}</button>
     </div> : local?.view.joined && !linked && <p className="notice" role="status">{t.disconnected}</p>}
@@ -40,17 +48,25 @@ function Room({ access, locale, end }: { access: Access; locale: Language; end: 
           <button className="end" disabled={!online || busy} onClick={() => command(family ? 'leave' : 'end')}>{leave}</button>
         </div>
       </section>}
-      {family ? <Family {...props} /> : local.view.joined
+      {speech === 'failed' && <p className="notice" role="alert">{family ? t.playFailed : t.voiceFailed}</p>}
+      {family ? <Family {...props} player={player} waiting={waiting} /> : local.view.joined
         ? <Participant {...props} />
         : <InvitePanel key={local.view.invite?.expiresAt} invite={local.view.invite} t={t}
             available={online && !busy} change={command} />}
+      {linked && local.view.operatorCode && <details className="operator">
+        <summary>{t.operator}</summary>
+        <p>{t.operatorHelp}</p>
+        <code>{local.view.operatorCode}</code>
+      </details>}
     </>}
-  </main>
+  </main></>
 }
 
 function App() {
   const [page, setPage] = useState(launch)
   const [working, setWorking] = useState(false)
+  const [listen, setListen] = useState(false)
+  const [player] = useState(() => new Playback())
   const [message, setMessage] = useState<Exit | 'invalid' | 'unavailable' | null>(null)
   const { locale, access, invite } = page
   const t = copy[locale]
@@ -67,9 +83,11 @@ function App() {
   async function start() {
     if (working) return
     setWorking(true)
-    const grant = await enter(invite)
+    if (joining && listen) player.unlock()
+    const grant = await enter(invite, listen)
     setWorking(false)
     if (typeof grant === 'string') {
+      player.close()
       if (grant === 'invalid') setPage(p => ({ ...p, invite: null }))
       setMessage(grant)
     } else {
@@ -81,12 +99,12 @@ function App() {
 
   function end(reason: Exit) {
     remember(null, locale)
+    setListen(false)
     setPage({ access: null, invite: null, locale })
     setMessage(reason)
   }
 
-  return <>
-    <header>
+  const header = (live: boolean) => <header>
       <div className="brand" lang="en">
         <svg width="38" height="38" viewBox="0 0 36 36" aria-hidden="true">
           <path fill="currentColor" d="M3 15C3 7 9 2 18 2s15 5 15 14-6 15-15 15c-2 0-4-.2-6-1l-8 4 1.6-9A17 17 0 0 1 3 15Z"/>
@@ -94,11 +112,16 @@ function App() {
         </svg>
         Wapas
       </div>
-      <span className="mode">{t.practice} · {t.textOnly}</span>
+      <span className={live ? 'mode live' : 'mode'} role="status">
+        {live ? t.live : t.practice + ' · ' + t.textOnly}
+      </span>
       <LanguageChoice label={t.locale} value={locale} change={language => setPage(p => ({ ...p, locale: language }))} />
     </header>
-    {access ? <Room access={access} end={end} locale={locale} />
-      : message && message !== 'unavailable' ? <main className="room">
+
+  if (access) return <Room access={access} end={end} locale={locale} player={player} header={header} />
+  return <>
+    {header(false)}
+    {message && message !== 'unavailable' ? <main className="room">
         <section className="center panel">
           <h1 role="status">{message === 'ended' ? t.closed : t[message]}</h1>
           <button onClick={() => setMessage(null)}>{t.home}</button>
@@ -108,6 +131,10 @@ function App() {
         <div className="welcome">
           {joining ? <h1>{t.joinTitle}</h1> : <h1>{t.title} <em>{t.emphasis}</em></h1>}
           <p>{joining ? t.joinHelp : t.intro}</p>
+          {joining && <label className="listen">
+            <input type="checkbox" checked={listen} disabled={working} onChange={e => setListen(e.target.checked)} />
+            <span>{t.listen}</span>
+          </label>}
           <button className="start" onClick={start} disabled={working}>
             {working ? t.connecting : joining ? t.join : t.create} <Arrow />
           </button>

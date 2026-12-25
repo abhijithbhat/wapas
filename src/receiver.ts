@@ -22,6 +22,7 @@ export class Receiver {
     this.#room = room
     this.#pending = null
     this.#blocked = false
+    this.#latestVersion = -1
   }
 
   queue(ticket: Ticket): boolean {

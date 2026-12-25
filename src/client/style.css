@@ -19,7 +19,7 @@ blockquote { font-size: 1.18rem; }
 small, p { color: var(--muted); }
 small { font-size: .92rem; }
 a { color: var(--green); font-weight: 600; text-underline-offset: .2em; }
-header, .brand, .row, .picker, .mode, button, .presence, .choices, .share {
+header, .brand, .row, .picker, button, .presence, .choices, .share {
   display: flex;
   align-items: center;
   gap: .7rem;
@@ -38,7 +38,14 @@ header {
   font-weight: 550;
   gap: .45rem;
 }
-.mode { padding: .3rem .85rem; border-radius: 2rem; background: #e6f0e7; }
+.mode {
+  max-width: 100%;
+  padding: .3rem .85rem;
+  border-radius: 2rem;
+  background: #e6f0e7;
+}
+.mode.live { color: #693509; background: #ffebd5; }
+.mode.live::before { background: #ae500b; }
 .mode::before, .presence::before {
   content: "";
   flex: 0 0 .48rem;
@@ -46,6 +53,7 @@ header {
   background: #248269;
   border-radius: 50%;
 }
+.mode::before { display: inline-block; width: .48rem; margin-right: .45rem; vertical-align: .06em; }
 header .picker { margin-left: auto; }
 .picker { position: relative; max-width: 100%; }
 .picker svg, button svg {
@@ -56,7 +64,18 @@ header .picker { margin-left: auto; }
   stroke-linejoin: round;
   flex: none;
 }
-.picker svg { position: absolute; left: .85rem; pointer-events: none; color: var(--green); }
+.picker svg { position: absolute; left: 13px; pointer-events: none; color: var(--green); }
+.picker::after {
+  content: "";
+  position: absolute;
+  right: 15px;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
 select, input, textarea, button {
   font: inherit;
   color: inherit;
@@ -67,7 +86,13 @@ select, input, textarea, button {
   background: white;
   padding: .55rem .9rem;
 }
-select { padding-inline: 2.5rem .65rem; min-width: 0; }
+/* WebKit's default menu button ignores the space reserved for the globe. */
+.picker select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  padding-inline: 41px 36px;
+}
 textarea { width: 100%; min-height: 7rem; resize: vertical; font-size: 1.125rem; }
 select, button { cursor: pointer; }
 button {
@@ -107,6 +132,20 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
 .welcome p { font-size: 1.16rem; max-width: 24rem; margin: 1.4rem 0 1.6rem; }
 .start { font-size: 1.1rem; padding: .9rem 1.55rem; gap: 1.4rem; }
 .welcome small { display: block; margin-top: .9rem; }
+.listen { display: flex; gap: .8rem; align-items: center; text-align: left; max-width: 25rem; margin: 1rem auto 1.5rem 0; cursor: pointer; }
+.listen input { flex: none; width: 1.55rem; height: 1.55rem; min-height: 0; accent-color: var(--green); }
+.listen span, .operator { min-width: 0; overflow-wrap: anywhere; }
+.operator { color: var(--muted); }
+.operator summary { padding-block: .75rem; cursor: pointer; text-decoration: underline; }
+.operator code { font-size: 1.15rem; user-select: all; }
+.voice { display: block; margin-top: .6rem; }
+.voice strong { color: var(--green); }
+.voice-review { border-top: 1px solid var(--line); gap: .35rem; }
+.voice-review .selection strong { color: var(--green); }
+.voice-review .quiet { padding-block: .45rem; font-size: .94rem; text-decoration: underline; text-underline-offset: .2em; }
+.voice-review .voice { margin-top: 0; }
+.voice-options { padding: .85rem; border-radius: .9rem; background: #f3f6f1; }
+.voice-options small { display: block; margin-top: .5rem; }
 .example { position: relative; width: 100%; aspect-ratio: 1; isolation: isolate; }
 .art { position: absolute; inset: 0; width: 100%; z-index: -1; }
 .bubble {
@@ -177,7 +216,6 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
   .brand { font-size: 1.4rem; }
   .room { margin-top: 0; }
   .choices, .row { gap: .5rem; }
-  .picker select { min-width: 0; }
   button, .panel { padding-inline: 14px; }
 }
 @media (max-width: 430px) {

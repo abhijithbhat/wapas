@@ -1,11 +1,24 @@
-import type { Language } from './languages.ts'
+import { detectReplyLanguage } from './detect.ts'
+import { languageInfo, stockVoice, type Language, type SpeakerPreferences } from './languages.ts'
 import { at, maxText, sameBinding, type Binding, type Question, type Review, type Room } from './room.ts'
 
-type Draft = Readonly<{ text: string; language: Language; voice: string; source: Question | null; interim: boolean }>
+type Draft = Readonly<{
+  text: string
+  language: Language
+  languageSource: 'detected' | 'preferred' | 'manual'
+  voice: string
+  source: Question | null
+  interim: boolean
+}>
+
+// Stock preferences follow the language. A non-stock selection is pinned in
+// memory across languages and questions until an explicit voice change.
+type VoiceChoice = Readonly<{ stock: SpeakerPreferences; pinned: string | null }>
 
 export type Turn = Readonly<{
   room: Room
   locale: Language
+  voices: VoiceChoice
   selected: string | null
   drafts: ReadonlyMap<string, Draft>
   draftVersion: number
@@ -21,19 +34,35 @@ export type Action =
   | { type: 'sent'; review: Review }
   | { type: 'pause' }
   | { type: 'reselect'; questionId: string }
-  | { type: 'locale' | 'language'; language: Language }
+  | { type: 'locale'; language: Language }
+  | { type: 'language'; language: Language | 'auto' }
   | { type: 'voice'; voice: string }
   | { type: 'suggestions'; key: Binding; options: readonly string[] }
   | { type: 'approve' }
 
-function blank(language: Language): Draft {
-  return { text: '', language, voice: 'stock-1', source: null, interim: false }
+function preferredVoice(language: Language, voices: VoiceChoice) {
+  return voices.pinned ?? voices.stock[language] ?? languageInfo(language).voices[0].speaker
 }
 
-export function initialTurn(room: Room, locale: Language): Turn {
+function blank(language: Language, voices: VoiceChoice): Draft {
   return {
-    room, locale, selected: room.questions.at(-1)?.id ?? null,
-    drafts: new Map(room.questions.map(q => [q.id, blank(locale)])),
+    text: '', language, languageSource: 'preferred', voice: preferredVoice(language, voices),
+    source: null, interim: false,
+  }
+}
+
+function resolve(draft: Draft, state: Turn, mode: Language | 'auto'): Draft {
+  const result = mode === 'auto' ? detectReplyLanguage(draft.text) : mode
+  const language = result ?? state.locale
+  const languageSource = mode !== 'auto' ? 'manual' : result ? 'detected' : 'preferred'
+  return { ...draft, language, languageSource, voice: preferredVoice(language, state.voices) }
+}
+
+export function initialTurn(room: Room, locale: Language, speakers: SpeakerPreferences = {}): Turn {
+  const voices = { stock: speakers, pinned: null }
+  return {
+    room, locale, voices, selected: room.questions.at(-1)?.id ?? null,
+    drafts: new Map(room.questions.map(q => [q.id, blank(locale, voices)])),
     draftVersion: 0, approval: null, suggestions: [],
   }
 }
@@ -69,7 +98,7 @@ export function turn(state: Turn, action: Action): Turn {
     if (!key || !sameBinding(key, action.review) ||
         state.drafts.get(key.questionId)?.text !== action.review.text) return state
     const drafts = new Map(state.drafts)
-    drafts.set(key.questionId, blank(key.language))
+    drafts.set(key.questionId, blank(state.locale, state.voices))
     return { ...next, drafts, selected: null }
   }
   if (action.type === 'room') {
@@ -78,13 +107,19 @@ export function turn(state: Turn, action: Action): Turn {
     if (room.closed) return initialTurn(room, state.locale)
     const drafts = new Map(state.drafts)
     for (const { id } of room.questions) {
-      if (!drafts.has(id)) drafts.set(id, blank(state.locale))
+      if (!drafts.has(id)) drafts.set(id, blank(state.locale, state.voices))
     }
     // Never redirect typing to a second question. Returning requires a deliberate choice.
     const first = state.room.questions.length === 0 && !room.input
     return { ...next, room, drafts, selected: first ? room.questions[0]?.id ?? null : null }
   }
-  if (action.type === 'locale') return { ...next, locale: action.language }
+  if (action.type === 'locale') {
+    const drafts = new Map(state.drafts)
+    for (const [key, draft] of drafts) {
+      if (!draft.text && draft.languageSource !== 'manual') drafts.set(key, blank(action.language, state.voices))
+    }
+    return { ...next, locale: action.language, drafts }
+  }
   if (state.room.input) return state
   if (action.type === 'approve') return state.approval ? state : approve(next)
 
@@ -99,20 +134,30 @@ export function turn(state: Turn, action: Action): Turn {
   if ('text' in action && action.text.length > maxText) return state
   switch (action.type) {
     case 'discard':
-      drafts.set(id, blank(draft.language))
+      drafts.set(id, blank(state.locale, state.voices))
       return { ...next, drafts }
     case 'select':
-    case 'edit':
-      drafts.set(id, {
+    case 'edit': {
+      const edited = {
         ...draft, text: action.text, source: state.room.questions.find(q => q.id === id) ?? null,
         interim: action.type === 'select' && !!action.interim,
-      })
+      }
+      drafts.set(id, draft.languageSource === 'manual' ? edited : resolve(edited, state, 'auto'))
       break
+    }
     case 'language':
-      drafts.set(id, { ...draft, language: action.language })
+      drafts.set(id, resolve(draft, state, action.language))
       break
-    case 'voice':
-      drafts.set(id, { ...draft, voice: action.voice })
+    case 'voice': {
+      const { stock } = state.voices
+      next.voices = stockVoice(draft.language, action.voice)
+        ? { stock: { ...stock, [draft.language]: action.voice }, pinned: null }
+        : { stock, pinned: action.voice }
+      for (const [key, entry] of drafts) {
+        const voice = preferredVoice(entry.language, next.voices)
+        if (entry.voice !== voice) drafts.set(key, { ...entry, voice })
+      }
+    }
   }
   return { ...next, selected: id, drafts }
 }

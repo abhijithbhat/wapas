@@ -1,5 +1,79 @@
 # Wapas status
 
+## Stage 03 · Local stock speech · 25 December 2026 IST
+
+### Two-person Practice walkthrough
+
+The open Chrome and Safari windows were unavailable to this chat. A separate local Playwright run paired Chromium 160 as the family member with WebKit 26.5 as the participant. Both interfaces stayed in English. The test used synthetic examples, a fresh room and a server without a speech gateway.
+
+- Auto selected Chaitra for Kannada, Sanchita for English and Anagha for Malayalam, including a Romanized example. After the participant chose Midhun, switching to English and back restored Midhun.
+- Starting Monday paused the unsent Sunday reply. No checked draft phrases appeared in outgoing participant or incoming family socket messages before the first send. Returning to Sunday preserved the words and voice. Sending the Malayalam answer left Monday pending.
+- Both screens showed the Sunday, Monday and tea replies exactly once, paired with their original questions. Leaving closed both views. The test observed no page errors or external page requests.
+
+The repeat run passed 91 Vitest tests, strict typechecking, lint and all 15 Playwright scenarios including the production build. The cross-engine test also passed all 15 captured steps. The next manual check is the same exchange in the actual Safari and Chrome apps. Live audio and billing were outside this check.
+
+### Automatic reply language and speaker selection
+
+The owner reported working playback with **English · Sanchita** on replies in different scripts. Previously, the outgoing language started at the interface preference and stayed there until changed manually. New replies now default to **Auto**. The participant can see the language and speaker in Practice and Live before sending. Each device keeps its own display language.
+
+The [local detector](../src/detect.ts) uses scripts and a small vocabulary, including common Romanized forms. It checks a copy of the final wording after edits and phrase selection. A dominant language wins. Ties, “OK”, names without clear clues and other uncertain input use the participant’s preferred language. Manual selection holds for the draft until the participant returns to Auto. Edits, language changes and voice changes revoke approval and cancel pending speech.
+
+The [registry](../src/languages.ts) contains two choices per language, checked against the [Bulbul v4 Flash speaker list](https://docs.sarvam.ai/api-reference/text-to-speech/convert.md). The server validates the exact pair before reserving credits. Both screens show the speaker used for each spoken reply. Only explicitly chosen public stock IDs persist as browser preferences. With storage blocked, choices remain in memory. An unrecognized or future personal voice stays selected across language changes and questions. Stock synthesis is unavailable until a supported voice is explicitly chosen. No personal voice feature was enabled.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 91 tests passed in five files, including mixed scripts, short replies, Romanized words, ambiguous input, manual choices, preference changes, all six mocked speaker contracts and rejection of mismatched voices. |
+| `npm run test:e2e` | 15 Chrome scenarios passed with separate browser contexts and mocked speech. The English interface stayed in English while the three replies selected Chaitra, Anagha and Sanchita. Midhun appeared on both screens after explicit Speak. Preferences survived reload. Changing the voice cancelled a blocked clip without another request. |
+| Practice and accessibility | With local storage blocked, “OK” used Kannada and “Njan varaam” selected Malayalam. The alternate voice stayed selected in memory and keyboard focus returned to the voice control. Send text shared no speaker. |
+| Interruption regression | Before the fix, interrupting simulated keyboard composition preserved Malayalam words with a stale Kannada voice. The passing test recovered the same words with Malayalam and Anagha, with zero requests. |
+| macOS WebKit | In isolated Practice views, Auto and both voice buttons worked in all three languages at 1,450 CSS pixels and at 320 pixels with 200% text. No horizontal overflow was observed. |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Passed. No provider key variable, header, host, private environment filename or model ID appeared in the compiled browser bundle. |
+
+One enlarged-text layout test timed out while the participant still saw the typing notice. The test now scrolls the enabled **Send question** button into view and confirms receipt on both screens before measuring the picker. The check passed five times with keyboard submission, eight times with a click and again in the full suite. The original timeout did not recur.
+
+**Limits and next manual check.** Short or mixed replies and unfamiliar Romanized spellings can be misclassified. No live provider request was made during this update. Live pronunciation, actual billing, physical devices, native keyboards and assistive technology remain unverified. In Safari, try the [free Practice check](SMOKE.md#check-auto-for-free-in-practice) with English controls. Replace a Kannada draft with Malayalam and then English and verify the preview changes without sending or playing anything.
+
+### Follow-up on Safari and local activation
+
+The macOS WebKit check reproduced the globe overlapping the English label on a 23-pixel-high control. The shared native select now reserves space for the globe and arrow, and the desktop Practice badge stays on one line. Isolated WebKit views passed the landing, question and reply checks in Kannada, Malayalam and English, at 1,450 CSS pixels and at 320 pixels with 200% text. The desktop picker measured 46 pixels high with a nine-pixel gap after the globe. The Safari app itself and physical phones still need a manual check.
+
+The terminal now ignores blank lines and distinguishes a missing or unreadable key, command syntax, inactive room code, existing grant and exhausted allowance. A regression test reproduced the second **Unavailable** on an empty line before the fix. With a simulated missing key, activation stays in Practice with zero attempts and no provider request. See [activation help](SMOKE.md#if-activation-says-unavailable).
+
+After the fixes, `npm test` passed 52 tests and `npm run test:e2e` passed 11 Chrome scenarios. Typecheck, lint and build passed. The [three-reply owner check](SMOKE.md) remains pending. The next manual check is to reopen the app in Safari, verify each picker and check the terminal response using a fresh room.
+
+### Original Stage 03 verification
+
+**Practice remains the default.** Live requires an interactive loopback server, a terminal grant for one paired room, an operator-confirmed allowance, authenticated roles and family playback consent. The grant lasts at most five minutes within the 20-minute room. Disconnect, room closure, expiry and the terminal command `off` revoke it. A restart starts in Practice. No live provider call was made and no private environment file was opened for verification.
+
+Only the participant's **Speak** submits the exact approved words to the server-only Bulbul v4 Flash adapter. The server checks the turn and the participant tab again after synthesis and before playback. The family socket alone receives PCM samples. Both screens pair the exact words and synthetic label with the original question. A blocked browser offers **Play** for the same clip. The room records the labelled reply when the family client reports playback started. This cannot confirm what someone heard. Starting new input stops audio locally and invalidates the old turn.
+
+The [conversion contract](https://docs.sarvam.ai/api-reference/text-to-speech/convert), [speaker list](https://docs.sarvam.ai/api-reference/text-to-speech/convert.md), [voices guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices) and [authentication instructions](https://docs.sarvam.ai/api-reference/authentication) were checked. The fixed HTTPS request uses `api-subscription-key`, `language_code` and one matching speaker. The decoder validates every base64 WAV in `audios` and accepts mono 16-bit PCM at 22,050 Hz. An unexpected format fails closed.
+
+| Outgoing language | Catalog speaker | Observed locally |
+| --- | --- | --- |
+| ಕನ್ನಡ · `kn-IN` | `chaitra_kn_conversation` | Mocked request, exact text and labelled playback path passed. |
+| മലയാളം · `ml-IN` | `anagha_ml_companion` | Mocked request, exact text and labelled playback path passed. |
+| English · `en-IN` | `sanchita_en_companion` | Mocked request, exact text and labelled playback path passed. |
+
+### Observed checks
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 51 tests passed in four files. Covered invalid or oversized audio, HTTP 401/402/403/429/500/503, delayed output, timeouts, disabled and exhausted grants, concurrent attempts, stale approval, wrong role and replay. |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Passed on Node 24.22.3 LTS with npm 11.5.1. The compiled browser bundle contained no provider key variable, authentication header, API host, private environment filename or model ID. |
+| `npm run test:e2e` | 10 Chrome scenarios passed. Four exercised Practice, including all nine interface pairs. Six used the compiled client in two contexts with injected provider responses and silent WAV fixtures. Double tap made one mock request. Keyboard Play, interruption, editing, language change, immediate disable, reconnect without replay and deliberate text after failure passed. |
+| Accessibility | Kannada review and Malayalam Play fit at 320 CSS pixels with 200% text. A blocked context required a gesture. Missing Web Audio showed an error to both people and preserved the editable draft. |
+| Development proxy | `E2E_BASE_URL=http://localhost:3000 npm run test:e2e -- e2e/room.pw.ts` passed all four Practice scenarios. Cross-origin room creation, cross-origin health access and a server source request returned 403. An arbitrary TTS route returned 404. Terminal `status` showed zero attempts and reservations. |
+| Spending controls | The process allows one request at a time, up to 80 code points and 240 UTF-8 bytes per reply. At the [published rate](https://www.sarvam.ai/api-pricing), the server conservatively reserves a whole credit per attempt before calling. Five attempts or five estimated credits exhaust the allowance. Cancellations and failures keep their reservation. Only Indus can verify actual usage. |
+
+The first socket test setup read the input-started snapshot before confirmation. It now waits for a confirmed question. The first three-language browser run waited for the next editor to open automatically. The passing run explicitly selected **Reply to this** for each follow-up question.
+
+### Still untested and next manual check
+
+Real credentials, live responses, pronunciation, actual charges, physical devices, native IMEs and screen readers remain unverified. The local spending limit depends on the operator checking current pricing and available credits. It cannot enforce an account-wide ceiling. An interrupted request may still be billed, and words already heard cannot be retracted. Translation, speech recognition and cloning remain outside this stage.
+
+**Next manual check.** Follow the [owner-only three-reply guide](SMOKE.md) with two local browser contexts. Verify the allowance in Indus first. After one short reply in each language, disable Live, check the terminal counters and compare the change in Indus privately. Stay in Practice if the allowance or rate is unknown.
+
 ## Stage 02 · Two-person text Practice · 25 December 2026 IST
 
 Start with the [local run instructions](../README.md#run-locally). **Create room** opens a participant session. Share the family-only link with **Copy link**, the plain link or the QR code generated in the browser. The other person deliberately chooses **Join as family**. Both screens have their own display language. The participant chooses the outgoing language separately.

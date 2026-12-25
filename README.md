@@ -8,21 +8,25 @@ A daughter asks if she should visit on Sunday. Her father starts typing “Yes.�
 
 Wapas is an assistive communication prototype for adults who can read and tap but cannot rely on speech. **Every reply stays with the question it answers.** When a new question starts, Wapas pauses sending and keeps the earlier draft. The participant can finish it, answer the new question separately or stay silent.
 
-[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Verified results](#verified-results) · [Planned Sarvam integrations](#planned-sarvam-integrations)
+[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Planned Sarvam integrations](#planned-sarvam-integrations)
 
 ## What works today
 
-**Stage 01 is complete.** The two-tab prototype protects drafts through interruptions, cancellations and corrections. It checks that a reply is still current at approval and again before delivery. **Speak (practice)** demonstrates delivery with text only.
+**Practice is the default.** Create a temporary room, share a single-use family invitation and exchange typed questions and replies. Private drafts survive interruptions, cancellations and corrections in the open tab. Practice needs no key, microphone or paid service.
 
-The current **Stage 02** build adds single-use family invitations, resumable sessions and an explicit **Send text** button. Both versions run in **Practice** without an API key, microphone or paid service. Neither generates audio.
+**Stage 03 adds optional stock speech.** With family playback consent and a short local operator grant, the participant can review the question, exact reply, language and speaker and select **Speak**. Both screens label the voice **Synthetic · Sarvam stock voice**. The Bulbul v4 Flash path has passed mocked checks in all three languages. Live audio quality and billing still need an owner-run check.
 
-| Language | Native label | Locale |
-| --- | --- | --- |
-| Kannada | ಕನ್ನಡ | `kn-IN` |
-| Malayalam | മലയാളം | `ml-IN` |
-| English | English | `en-IN` |
+**Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
-Each person chooses their own display language. The participant chooses the reply language separately. Changing the interface preserves the original words. Both people can type in native scripts and mix languages within a message.
+| Language | Native label | Locale | Default voice | Alternative |
+| --- | --- | --- | --- | --- |
+| Kannada | ಕನ್ನಡ | `kn-IN` | Chaitra | Chetan |
+| Malayalam | മലയാളം | `ml-IN` | Anagha | Midhun |
+| English | English | `en-IN` | Sanchita | Dev |
+
+Each person chooses their own display language. [Auto](src/detect.ts) checks the participant’s reply locally using native scripts and common words, including some Romanized Kannada and Malayalam. With mixed or ambiguous input such as “OK”, it uses the participant’s preferred language when there is no clear match. It preserves the exact wording.
+
+Choose a language manually to keep it through edits to that draft. Select **Auto** to check the words again. **Change voice** remembers your choice separately for each language in this browser. Editing the text, language or voice cancels pending speech. Only **Speak** requests audio.
 
 ## Run locally
 
@@ -42,6 +46,8 @@ npm start
 
 Both modes use port 3000 by default. Set `PORT` to change it.
 
+For speech, follow the [owner-only three-reply check](docs/SMOKE.md). Live requires an interactive loopback server and a verified five-credit allowance. The server reads `SARVAM_API_KEY` from its environment or, in development, the private root `.env.local`. The [example](.env.example) has a blank value. A key alone cannot activate Live. Type `off` in the running terminal to stop.
+
 ## Try the Sunday test
 
 Use two browser windows. In the current build, select **Create room**, then **Copy link**. Open the link in a private window and select **Join as family**. The plain **Open family link** also works in a second tab.
@@ -49,7 +55,7 @@ Use two browser windows. In the current build, select **Create room**, then **Co
 | Turn | What to do | What to check |
 | --- | --- | --- |
 | 1 · Family | Select **New question**, type “ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?” (Dad, shall I come on Sunday?) and select **Send question**. | The Kannada question appears on both screens. |
-| 2 · Participant | Choose Malayalam for the reply and draft “വാ.” (Come.) | The family screen shows no draft. |
+| 2 · Participant | Leave **Reply language** on **Auto** and draft “വാ.” (Come.) | The editor shows Malayalam and the selected voice. The family screen shows no draft. |
 | 3 · Family | Select **New question** and ask “Actually, should I come on Monday instead?” | Sending pauses as soon as input starts. The draft stays under Sunday. |
 | 4 · Participant | Choose **Continue reply**, edit to “ഞായറാഴ്ച വാ.” (Come on Sunday.) and select **Send text**. | The family sees the reply beside Sunday. Monday stays pending. |
 
@@ -78,13 +84,16 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 | [React and TypeScript](src/client/main.tsx) | Separate participant and family views. Practice suggestions are fixed examples. Selecting one fills the editor and leaves sending to the participant. |
 | [Turn reducer](src/turn.ts) | Stores drafts by question ID. Each correction gets a new revision. Starting a new question advances the room generation and clears earlier approval. |
 | [Delivery guard](src/server/guard.ts) | Checks the question, revision, room generation and draft version. A unique send ID protects against duplicate delivery. Late work cannot silently replace a newer choice. |
+| [Sarvam gateway](src/server/gateway.ts) | Reserves the estimated cost before the [Bulbul adapter](src/server/bulbul.ts) contacts the fixed HTTPS endpoint. The [speech controller](src/server/speech.ts) rechecks the participant’s approval after synthesis and before family playback. |
 | [Node.js, Express and Socket.IO](src/server/index.ts) | One process serves the app and coordinates temporary rooms. Vite proxies the API and sockets during development. Express serves the compiled client in production. |
 
 ### Privacy and control
 
-- The family never receives a draft. In the current build, only **Send text** submits the participant’s words. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
+- The family never receives a private draft. **Send text** stays available without Sarvam. Only **Speak** sends the approved words to Sarvam. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
+- Only the opted-in family tab receives audio. If autoplay is blocked, **Play** uses the same clip. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
 - The family invitation expires within five minutes and can be revoked before use. Share it privately. The first person to redeem it gets the family role.
 - A connection loss keeps drafts editable in the open tab. Reconnecting never sends them automatically. A full reload can restore the session but loses unsent drafts.
+- The browser saves only the selected public [stock speaker IDs](https://docs.sarvam.ai/api-reference/text-to-speech/convert.md) as voice preferences. These can persist across rooms on the same browser profile. If storage is blocked, choices last for the open room.
 - The server keeps rooms in memory for up to 20 minutes. **End room** or **Leave room** clears the conversation for both people. A server restart clears all rooms.
 
 ## Verified results
@@ -93,15 +102,15 @@ Local checks used Node.js 24.22.3 LTS and npm 11.5.1. Each column reports a sepa
 
 | Check | Stage 01 checkpoint | Current build |
 | --- | --- | --- |
-| `npm test` · Vitest | 19 passed | 23 passed |
+| `npm test` · Vitest | 19 passed | 91 passed |
 | `npm run typecheck` · strict TypeScript | Passed | Passed |
 | `npm run lint` · ESLint | Passed | Passed |
 | `npm run build` · client and server | Passed | Passed |
-| `npm run test:e2e` · Playwright | Added later | 4 passed in Chrome |
+| `npm run test:e2e` · Playwright | Added later | 15 passed in Chrome |
 
-The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and an offline draft that requires a deliberate send after reconnecting. They use synthetic conversations. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
+The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and silent WAV fixtures. They cover Auto, all six speaker IDs, manual overrides, consent, blocked autoplay, cancellation, provider failure and immediate disable. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
 
-The Playwright suite starts a local production server on port 4173. If neither Playwright Chromium nor Chrome on macOS is installed, run `npx playwright install chromium` once. To test a running development server, use `E2E_BASE_URL=http://localhost:3000 npm run test:e2e`.
+The Playwright suite builds the app and starts a local production server on port 4173. The speech tests run their own loopback server with a test-only provider substitute. If neither Playwright Chromium nor Chrome on macOS is installed, run `npx playwright install chromium` once. To check Practice on a running development server, use `E2E_BASE_URL=http://localhost:3000 npm run test:e2e -- e2e/room.pw.ts`.
 
 ## Planned Sarvam integrations
 
@@ -113,7 +122,6 @@ These are integration targets. Provider contracts, language coverage and output 
 | Prism | Classify the question to help choose reply controls. |
 | Sarvam 105B | Offer up to three short, editable suggestions. |
 | Mayura | Translate on request across all six language directions while preserving the original. |
-| Bulbul v4 Flash | Speak the participant’s approved words in a labelled stock voice. |
 | Instant Voice Cloning | Explore an optional personal voice with explicit consent and an approved private recording. |
 
 The participant must approve the exact outgoing wording, including any translation. Both people must know when a voice is synthetic. AI must never send or speak on the participant’s behalf without their deliberate action.

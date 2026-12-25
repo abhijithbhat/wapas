@@ -1,6 +1,10 @@
 import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+import { parseEnv } from 'node:util'
 import express from 'express'
 import { practice } from './practice.ts'
+import { Gateway } from './gateway.ts'
 
 const host = process.env.HOST ?? '127.0.0.1'
 const port = Number(process.env.PORT ?? 3000)
@@ -16,9 +20,16 @@ app.use((_req, res, next) => {
   res.set(headers)
   next()
 })
-practice(app, http)
+const dev = process.argv.includes('--dev')
+function readKey() {
+  if (process.env.SARVAM_API_KEY !== undefined || !dev) return process.env.SARVAM_API_KEY
+  return parseEnv(readFileSync('.env.local', 'utf8')).SARVAM_API_KEY
+}
+const local = host === '127.0.0.1' && process.stdin.isTTY
+const gateway = local ? new Gateway(readKey, fetch) : undefined
+const { operator } = practice(app, http, Date.now, gateway, port)
 
-if (process.argv.includes('--dev')) {
+if (dev) {
   // Keep the API private inside this process. Only Vite's origin is opened by the browser.
   await new Promise<void>(resolve => http.listen(0, '127.0.0.1', resolve))
   const address = http.address()
@@ -26,9 +37,13 @@ if (process.argv.includes('--dev')) {
   const target = 'http://127.0.0.1:' + address.port
   const { createServer: createVite } = await import('vite')
   const vite = await createVite({
-    root: 'src/client',
+    root: 'src/client', envDir: false,
     server: {
-      host, port, strictPort: true, headers, fs: { allow: ['src', 'node_modules'] },
+      host, port, strictPort: true, headers, cors: false,
+      fs: {
+        allow: ['src', 'node_modules'],
+        deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/src/server/**'],
+      },
       proxy: { '/api': { target }, '/socket.io': { target, ws: true } },
     },
   })
@@ -38,3 +53,11 @@ if (process.argv.includes('--dev')) {
   http.listen(port, host)
 }
 console.log('Wapas · Practice · http://' + host + ':' + port)
+if (local) {
+  const terminal = createInterface({ input: process.stdin, terminal: false })
+  terminal.on('line', line => {
+    const message = operator(line)
+    if (message) console.log(message)
+  })
+  terminal.on('close', () => operator('off'))
+}

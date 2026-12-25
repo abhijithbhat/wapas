@@ -32,6 +32,53 @@ async function question(page: Page, text: string) {
   await expect(cards(page, text)).toHaveCount(1)
 }
 
+test('language pickers leave space for both icons on the landing, question and reply screens', async ({ page, browser }) => {
+  async function checkPicker(screen: Page, selector: string) {
+    const picker = screen.locator(selector)
+    for (const code of ['kn-IN', 'ml-IN', 'en-IN']) {
+      await picker.selectOption(code)
+      await expect(picker).toHaveAttribute('lang', code)
+      const fits = await picker.evaluate(select => {
+        const icon = select.closest('label')!.querySelector('svg')!.getBoundingClientRect()
+        const box = select.getBoundingClientRect()
+        const style = getComputedStyle(select)
+        const text = document.createElement('canvas').getContext('2d')!
+        text.font = style.fontSize + ' ' + style.fontFamily
+        const label = (select as HTMLSelectElement).selectedOptions[0]!.text
+        const left = parseFloat(style.paddingLeft)
+        const right = parseFloat(style.paddingRight)
+        return style.appearance === 'none' && box.height >= 44 && box.left + left > icon.right &&
+          right >= 24 && box.width - left - right >= Math.floor(text.measureText(label).width) &&
+          document.documentElement.scrollWidth <= innerWidth
+      })
+      expect(fits, selector + ' ' + code).toBe(true)
+    }
+  }
+  const context = await browser.newContext()
+  try {
+    const family = await context.newPage()
+    await page.setViewportSize({ width: 1450, height: 900 })
+    await page.goto('/')
+    await checkPicker(page, 'header select')
+    await join(family, await create(page))
+    await button(family, 'New question').click()
+    for (const screen of [page, family]) {
+      await screen.setViewportSize({ width: 320, height: 920 })
+      await screen.addStyleTag({ content: ':root { font-size: 200% }' })
+    }
+    await checkPicker(family, 'main select')
+    await editor(family).fill('Tea?')
+    const send = button(family, 'Send question')
+    await expect(send).toBeEnabled()
+    await send.scrollIntoViewIfNeeded()
+    await send.click()
+    await expect(cards(family, 'Tea?')).toBeVisible()
+    await expect(page.locator('.compose .source')).toContainText('Tea?')
+    await checkPicker(page, 'main select')
+    await checkPicker(page, 'header select')
+  } finally { await context.close() }
+})
+
 test('two people choose languages, interrupt a private reply, then leave', async ({ page, browser }) => {
   const other = await browser.newContext({ viewport: { width: 360, height: 800 } })
   try {
@@ -129,6 +176,40 @@ test('two people choose languages, interrupt a private reply, then leave', async
     await button(family, 'Join as family').click()
     await expect(family.getByText(/invitation has expired/)).toBeVisible()
   } finally { await other.close() }
+})
+
+test('Practice keeps voice preferences in the room when browser storage is blocked', async ({ page, browser }) => {
+  const context = await browser.newContext()
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Storage disabled', 'SecurityError') },
+      })
+    })
+    const family = await context.newPage()
+    await join(family, await create(page))
+    await locale(page).selectOption('kn-IN')
+    await question(family, 'Which day?')
+    const selection = page.locator('.selection')
+    await editor(page).fill('OK')
+    await expect(selection).toContainText('ಆದ್ಯತೆಯ ಭಾಷೆ · ಕನ್ನಡ · Chaitra')
+    await editor(page).fill('Njan varaam')
+    await expect(selection).toContainText('മലയാളം · Anagha')
+    const toggle = button(page, 'ಧ್ವನಿ ಬದಲಿಸಿ')
+    await toggle.click()
+    await button(page, 'Midhun').press('Enter')
+    await expect(toggle).toBeFocused()
+    await editor(page).fill('Sunday morning')
+    await expect(selection).toContainText('English · Sanchita')
+    await editor(page).fill('നാളെ വരാം')
+    await expect(selection).toContainText('മലയാളം · Midhun')
+    await expect(locale(family)).toHaveValue('en-IN')
+    await expect(family.locator('blockquote')).toHaveCount(0)
+    await button(page, 'ಪಠ್ಯ ಕಳುಹಿಸಿ').click()
+    await expect(family.locator('blockquote')).toHaveAttribute('lang', 'ml-IN')
+    await expect(family.locator('blockquote')).toHaveText('നാളെ വരാം')
+    await expect(family.getByText('Midhun')).toHaveCount(0)
+  } finally { await context.close() }
 })
 
 test('a fresh question, correction, disconnection and resumption need a deliberate send', async ({ page, browser }) => {

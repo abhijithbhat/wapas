@@ -74,6 +74,12 @@ export class RoomGuard {
     return send.ticket
   }
 
+  cancelSpeech() {
+    this.#send = null
+    this.#key = null
+    // Keep the version watermark so an abandoned request cannot be billed again.
+  }
+
   dispatch(result: Ticket): boolean {
     const send = this.#send
     if (send?.phase !== 'speaking' || !sameTicket(send.ticket, result) ||

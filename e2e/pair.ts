@@ -6,7 +6,7 @@ import { practice } from '../src/server/practice.ts'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 // The operator and HTTP substitute exist only in this test process. Use the compiled
 // client with real sockets, separate browser contexts and silent PCM samples.
-export async function pair(page: Page, family: Page, send: typeof fetch, blocked = false, read?: (() => Buffer) | 'listen', now = Date.now) {
+export async function pair(page: Page, family: Page, send: typeof fetch, blocked = false, read?: (() => Buffer) | 'listen' | 'ideas', now = Date.now) {
   const app = express()
   const http = createServer(app)
   const { io, operator } = practice(app, http, now, new Gateway(() => 'fixture', send, now), undefined, typeof read === 'function' ? read : undefined)
@@ -43,7 +43,7 @@ export async function pair(page: Page, family: Page, send: typeof fetch, blocked
   await expect(page.getByText('Practice · Text replies')).toBeVisible()
   await page.getByText('Local operator code').click()
   const code = await page.locator('.operator code').innerText()
-  const command = read === 'listen' ? 'listen ' + code + ' verified-5'
+  const command = typeof read === 'string' ? read + ' ' + code + ' verified-5'
     : read ? 'personal ' + code + ' verified-5 own-voice' : 'live ' + code + ' verified-5'
   expect(operator(command)).toContain('Live')
   for (const screen of [page, family]) await expect(screen.getByText('Live · Sarvam voice')).toBeVisible()

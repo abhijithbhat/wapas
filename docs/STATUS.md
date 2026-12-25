@@ -1,5 +1,40 @@
 # Wapas status
 
+## Stage 06 · Private question classification and reply suggestions
+
+**Implemented and checked locally with fixtures.** No live model or speech request, credential, personal recording, new dependency or additional spending was needed. See the [Practice steps and owner-only real-run checklist](SUGGESTIONS.md).
+
+### What changed
+
+- Repeat, a moment, clarification and the editor work immediately in Kannada, Malayalam and English. Practice uses local examples. Independent messages have no suggestion controls. Holding a turn stays independent of the model request.
+- The separate `ideas` terminal grant uses the existing loopback, paired-room, playback opt-in and five-minute controls. The family explicitly permits sharing confirmed questions and can withdraw permission. Only the participant can request suggestions, for an empty reply to the newest question. The server checks the permission, room, generation, question ID, revision and attempt. It reads the confirmed text from the room. Suggestions return only to the requesting socket and never enter room history.
+- Checked the official [Decisions contract](https://docs.sarvam.ai/api-reference/decisions/systemone). The [Prism adapter](../src/server/prism.ts) sends one typed `choice` to `POST /v2/systemone`. It requires a consistent winner and normalized probabilities for yes/no, alternatives, open, greeting and unclear. Defaults are 0.80 minimum probability and 0.65 minimum lead. Both are [configurable](SUGGESTIONS.md#scope-and-configuration). Negation, sensitive wording, suspicious instructions, uncertainty and conflicting forms keep neutral controls available. Classification has no role in approving delivery.
+- Checked the [Chat Completions V2 contract](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) and [structured output guide](https://docs.sarvam.ai/api/token-factory/chat-completions). The [105B adapter](../src/server/drafting.ts) uses `POST /v2/chat/completions`, no tools, a strict JSON schema and 256 output tokens. It treats the question as data. The server independently checks the entire set against language-specific wording and question context. Concrete options require both sides of an offered choice. Unknown terms, wrong scripts, repeated meanings, unrelated claims, extra actions or malformed output cannot become a draft.
+- A fixed-size control announces completion. Revealing options, selecting one, editing it and sending are separate actions. Typing, switching to an independent message, a language or voice change, incoming input, correction, consent withdrawal or disconnection invalidate pending work. A result cannot select a question, restore approval or trigger playback.
+- Checked [token pricing](https://docs.sarvam.ai/api/getting-started/pricing). Each model attempt reserves one estimated credit before dispatch. The two services share the existing five-attempt, five-estimated-credit ceiling with speech. Suggestions leave at least one attempt for explicit Speak. Prism and 105B have 2.5 and 5 second deadlines respectively. Transport failures and timeouts close Live. There is no automatic retry or Practice substitution for failed requests. The terminal reports aggregate counts only.
+
+### Observed checks
+
+| Command | Result |
+| --- | --- |
+| `npm test` | 160 passed in nine files. Includes low probability gaps, incorrect winners, negation, injection, malformed output, both timeouts, consent, room isolation, replay, cancellation and the shared allowance. |
+| `npm run test:e2e` | 66 Chrome scenarios passed. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e` | 66 Playwright WebKit scenarios passed. |
+| `npm run test:e2e -- e2e/ideas.pw.ts --grep '200%'` in both engines | Three scenarios per engine passed again after adding manual reply-language overrides across the nine display pairs at 320 CSS pixels and 200% text. |
+| `npm run typecheck`, `npm run lint`, `npm run build`, `git diff --check` | Passed. The compiled client scan found none of the tested authentication strings, provider host, model IDs, operator confirmation or server threshold names. |
+
+The [browser scenarios](../e2e/ideas.pw.ts) checked that hold status and button positions survived delayed suggestions, editing required an explicit send, and no private options appeared in family socket traffic or on reload. Separate runs delayed 105B until after typing, starting an independent message, interruption, correction, revocation and changing the reply language. The last available speech attempt delivered the approved text after an unsafe batch was rejected.
+
+| Language | Local input and output coverage |
+| --- | --- |
+| ಕನ್ನಡ · `kn-IN` | Native Kannada and Kannada–English choices, Kannada-only option text, manual selection, clarification and interruption. |
+| മലയാളം · `ml-IN` | Native Malayalam and Malayalam–English choices, Malayalam-only option text, manual selection, clarification and correction. |
+| English · `en-IN` | Tea or coffee, unrelated colour and transport choices, negative and sensitive turns, manual selection and edited delivery. |
+
+**Limitations.** Both adapters were exercised with synthetic responses. Real model availability, probability calibration, latency, multilingual naturalness, billing and provider retention remain unverified. The allowed vocabulary and patterns deliberately limit coverage. Unfamiliar alternatives can yield no options. Local filters can miss unusual phrasing. Physical devices, native-speaker review, screen readers and native keyboards still need hands-on checks. Changing the reply language does not translate the question. All six translation directions remain outside this stage.
+
+**Next manual check.** Try the [free two-window check](SUGGESTIONS.md#free-practice-check). For an optional real run, follow the [owner checklist](SUGGESTIONS.md#optional-real-run-for-the-owner) and compare the Prism, 105B and validated counters before and after a single request. Stop if the available credit allowance is uncertain.
+
 ## Stage 05A · Hold my turn and independent messages
 
 **Implemented locally.** Practice uses the existing room and text delivery path. No new service, dependency or spending is required. All speech checks used stubs and generated audio. No live requests, credentials or personal recordings were used.

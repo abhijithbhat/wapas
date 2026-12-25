@@ -271,3 +271,31 @@ test('history resolves a missed message acknowledgement without clearing a newer
   expect(turn(answering, receipt).approval).toEqual(answering.approval)
   expect(turn(answering, receipt).selected).toBe('sun')
 })
+
+test('selecting AI wording requires a current, empty question editor and still needs a deliberate send', () => {
+  const state = initialTurn(sunday, 'ml-IN')
+  const key = binding(state)!
+  const options = ['കുറച്ചുകൂടി പറയാമോ?']
+  const result = { type: 'suggestions', key, options } as const
+  const choice = { type: 'select', questionId: 'sun', ideaKey: key, text: options[0]! } as const
+  expect(turn(state, choice)).toBe(state)
+  const ready = turn(state, result)
+  expect(ready.drafts).toBe(state.drafts)
+  expect(ready.approval).toBeNull()
+  expect(turn(ready, { ...choice, text: 'unoffered' })).toBe(ready)
+  const selected = turn(ready, choice)
+  expect(selected.approval).toBeNull()
+  expect(selected.drafts.get('sun')?.text).toBe(choice.text)
+  const edited = turn(ready, { type: 'edit', text: 'My own words.' })
+  expect(turn(edited, choice)).toBe(edited)
+  expect(turn(edited, { ...result, key: binding(edited)! })).toBe(edited)
+  const independent = turn(ready, open)
+  expect(turn(independent, choice)).toBe(independent)
+  expect(turn(independent, result)).toBe(independent)
+  const returned = turn(independent, { type: 'cancelMessage' })
+  expect(turn(returned, choice)).toBe(returned)
+  expect(turn(returned, result)).toBe(returned)
+  const other = turn(ready, { type: 'room', room: ask(sunday, 'mon', monday) })
+  const earlier = turn(other, { type: 'reselect', questionId: 'sun' })
+  expect(turn(earlier, { ...result, key: binding(earlier)! })).toBe(earlier)
+})

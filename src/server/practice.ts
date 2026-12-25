@@ -11,6 +11,7 @@ import { maxQuestionBytes } from '../question-audio.ts'
 import { RoomGuard, roomLifetime } from './guard.ts'
 import type { Gateway } from './gateway.ts'
 import { Speech } from './speech.ts'
+import { Ideas } from './ideas.ts'
 
 const stamp = { roomId: z.uuid(), generation: z.int().nonnegative() }
 const text = z.string().max(maxText).refine(s => !!s.trim())
@@ -23,6 +24,9 @@ const input = z.discriminatedUnion('type', [
   z.strictObject({ ...stamp, type: z.literal('corrected'), id: z.uuid(), revision, text, language }),
 ])
 const question = { questionId: z.uuid(), revision }
+const permission = z.strictObject({ grant: z.uuid(), allowed: z.boolean() })
+const ideaAttempt = z.strictObject({ grant: z.uuid(), attempt: z.int().positive() })
+const ideaRequest = ideaAttempt.extend({ ...stamp, ...question, language })
 const hold = z.strictObject({ ...stamp, ...question, version: z.int().nonnegative(), active: z.boolean() })
 const common = { ...stamp, draftVersion: z.int().nonnegative(), language, text }
 const answer = z.strictObject({ ...common, ...question, interim: z.boolean().default(false) })
@@ -55,6 +59,7 @@ export type Conversation = {
   optIn: boolean
   code: string | null
   speech: Speech | null
+  ideas: Ideas | null
 }
 
 function publish(c: Conversation) {
@@ -64,6 +69,7 @@ function publish(c: Conversation) {
   const shared = {
     room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.replies,
     holding: c.guard.holding, holdVersion: c.guard.holdVersion,
+    ...(c.ideas && { ideas: c.ideas.permission }),
     live: !!c.speech?.live, playing: !!c.speech?.playing,
     voiceMode: owner?.mode ?? 'stock' as const,
   }
@@ -95,6 +101,8 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
 
   function disable(c: Conversation) {
     if (!c.speech) return
+    c.ideas?.cancel()
+    c.ideas = null
     c.speech.personal?.revoke()
     c.speech.cancel()
     c.speech = null
@@ -125,14 +133,17 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     }
     if (line === 'status') {
       const { attempts, reserved, bytes } = gateway.status
+      const { prism, drafts, accepted, neutral, unavailable } = gateway.diagnostics
       return [active ? 'Live' : 'Practice', attempts + '/5 attempts', bytes + ' bytes',
-        reserved + '/5 credits reserved (estimate)'].join(' · ')
+        reserved + '/5 credits reserved (estimate)', 'Prism ' + prism, '105B ' + drafts,
+        'validated ' + accepted, 'neutral ' + neutral, 'unavailable ' + unavailable].join(' · ')
     }
     const own = /^personal\s+([0-9a-f]{12})\s+(verified-5)\s+own-voice$/.exec(line)
     if (own && (!readReference || personalUsed)) return 'Unavailable · Personal voice is disabled or already used.'
     const listen = /^listen\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
-    const match = own ?? listen ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
-    if (!match) return 'Unavailable · Use status, off, live <code> verified-5 or listen <code> verified-5 after checking Indus.'
+    const ideas = /^ideas\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    const match = own ?? listen ?? ideas ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    if (!match) return 'Unavailable · Use status, off, live <code> verified-5, ideas <code> verified-5 or listen <code> verified-5 after checking Indus.'
     if (active) return 'Unavailable · Live is already active. Type off to stop.'
     if (gateway.depleted) return 'Unavailable · Local test limit reached. Check status and Indus.'
     if (gateway.busy) return 'Unavailable · Waiting for the previous request to stop.'
@@ -144,6 +155,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       return 'Unavailable · Cannot load SARVAM_API_KEY. Check the server environment or the project’s .env.local in development.'
     }
     if (own) personalUsed = true
+    if (ideas) c.ideas = new Ideas(gateway, c.guard)
     c.speech = new Speech(c, gateway, now, () => update(c), own ? readReference : undefined, !!listen)
     update(c)
     return 'Live · up to 5 minutes · off to stop'
@@ -240,7 +252,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     const participant = { session: token(), socket: null }
     rooms.add({
       guard: new RoomGuard(now), participant, family: null, invite: issue(expiresAt), expiresAt,
-      replies: [], optIn: false, code: null, speech: null,
+      replies: [], optIn: false, code: null, speech: null, ideas: null,
     })
     res.status(201).json({ session: participant.session, expiresAt })
   })
@@ -293,7 +305,10 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       if (role !== 'family' || !event.success || !c.participant.socket) return ack(false)
       const before = guard.room
       guard.change(event.data)
-      if (guard.room !== before) c.speech?.cancel()
+      if (guard.room !== before) {
+        c.ideas?.cancel()
+        c.speech?.cancel()
+      }
       ack(guard.room !== before)
       update(c)
     })
@@ -302,6 +317,30 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       !c.replies.some(r => r.kind === 'message'
         ? r.messageId === review.messageId
         : !r.interim && r.source.id === review.questionId && r.source.revision === review.revision)
+    socket.on('allowIdeas', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const result = permission.safeParse(raw)
+      if (role !== 'family' || !result.success || !c.ideas?.allow(result.data)) return ack(false)
+      publish(c)
+      ack(true)
+    })
+    socket.on('ideas', async (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const result = ideaRequest.safeParse(raw)
+      const ideas = c.ideas
+      if (!ideas || !result.success || !canAnswer(result.data) || !c.speech?.live || c.speech.playing) {
+        return ack({ status: 'unavailable' })
+      }
+      const response = await ideas.request(result.data)
+      if (!active() || c.ideas !== ideas) return ack({ status: 'unavailable' })
+      // Only this requesting socket receives ideas. Never publish a completion.
+      ack(response)
+    })
+    socket.on('cancelIdeas', raw => {
+      if (role !== 'participant' || !active()) return
+      const result = ideaAttempt.safeParse(raw)
+      if (result.success) c.ideas?.cancel(result.data)
+    })
     socket.on('hold', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const event = hold.safeParse(raw)
@@ -317,6 +356,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const { interim, ...review } = parsed.data
       const ticket = guard.sendText({ ...review, voice: 'text' })
       if (!ticket) return ack(false)
+      c.ideas?.cancel()
       c.speech?.cancel()
       c.replies.push(guard.delivered(ticket, interim))
       ack(true)
@@ -334,6 +374,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       if (typeof ack !== 'function' || !active()) return
       const parsed = speak.safeParse(raw)
       if (!c.speech || !parsed.success || !canAnswer(parsed.data)) return ack(false)
+      c.ideas?.cancel()
       void c.speech.speak(parsed.data, ack)
     })
     socket.on('cancelSpeech', version => {

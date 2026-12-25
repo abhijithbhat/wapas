@@ -1,5 +1,6 @@
 import type { HoldChange, Input, Question, QuestionRef, Review, Room, Target, Ticket } from './room.ts'
 import type { Language } from './languages.ts'
+import type { IdeaResult } from './ideas.ts'
 
 export type Role = 'participant' | 'family'
 export type Access = { session: string; expiresAt: number }
@@ -34,14 +35,22 @@ export type Snapshot = {
   live: boolean
   // Only the paired family tab gets this transient upload permission.
   recognition?: string
+  ideas?: IdeaPermission
   operatorCode: string | null
   playing: boolean
   voiceMode: VoiceMode
   personal?: PersonalView
 }
 export type Command = 'invite' | 'revoke' | 'end' | 'leave'
+export type IdeaPermission = { grant: string; allowed: boolean }
+export type IdeaRequest = QuestionRef & Pick<Room, 'roomId' | 'generation'> & {
+  grant: string; attempt: number; language: Language
+}
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
+  allowIdeas: (permission: IdeaPermission, reply: Ack) => void
+  ideas: (request: IdeaRequest, reply: (result: IdeaResult) => void) => void
+  cancelIdeas: (request: Pick<IdeaRequest, 'grant' | 'attempt'>) => void
   hold: (event: HoldChange, reply: Ack) => void
   input: (event: Input, reply: Ack) => void
   send: (review: TextSend, reply: Ack) => void

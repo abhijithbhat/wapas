@@ -8,6 +8,7 @@ import { inviteLifetime, practice } from '../src/server/practice.ts'
 import { roomLifetime } from '../src/server/guard.ts'
 import { Gateway, liveLifetime } from '../src/server/gateway.ts'
 import { deferred, ownerFixture, success, wav } from './wav.ts'
+import { chat, prism } from './ideas.ts'
 import { maxQuestionBytes, questionWave } from '../src/question-audio.ts'
 
 type Client = Socket<ServerEvents, ClientEvents>
@@ -738,3 +739,90 @@ test('independent IDs are single use across reconnects and cannot be combined wi
   expect(await participant.emitWithAck('hold', { ...hold, version: final.holdVersion })).toBe(false)
   expect(send).not.toHaveBeenCalled()
 })
+
+async function suggestionRoom(ctx: TestContext, send: typeof fetch) {
+  const pair = await paired(ctx, send)
+  const { operator, operatorCode, family, participant, room, review } = pair
+  const initial = snapshot(family)
+  expect(operator('ideas ' + operatorCode + ' verified-5')).toContain('Live')
+  const consent = (await initial).ideas!
+  const target = { ...at(room), questionId: review.questionId, revision: 1, language: 'en-IN', attempt: 1 } as const
+  const unavailable = { status: 'unavailable' }
+  expect(consent.allowed).toBe(false)
+  expect(await participant.emitWithAck('ideas', { ...target, grant: consent.grant })).toEqual(unavailable)
+  expect(await participant.emitWithAck('allowIdeas', { ...consent, allowed: true })).toBe(false)
+  const granted = snapshot(family)
+  expect(await family.emitWithAck('allowIdeas', { ...consent, allowed: true })).toBe(true)
+  const { ideas } = await granted
+  expect(ideas?.allowed).toBe(true)
+  expect(await family.emitWithAck('allowIdeas', { ...consent, allowed: true })).toBe(false)
+  return { ...pair, request: { ...target, grant: ideas!.grant }, unavailable }
+}
+
+test('suggestions are participant-only, server sourced, revision-bound, private and unrelated to holding', async ctx => {
+  const options = ['Could you tell me more?']
+  const send = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(prism('open')))
+    .mockResolvedValueOnce(Response.json(chat(options)))
+  const { request, family, participant, operator, room, connect, member, unavailable } = await suggestionRoom(ctx, send)
+  expect(await family.emitWithAck('ideas', request)).toEqual(unavailable)
+  for (const patch of [
+    { text: 'invented' }, { voice: 'personal' }, { kind: 'message' }, { draftVersion: 1 }, { revision: 2 },
+    { questionId: request.roomId }, { roomId: request.questionId }, { generation: 0 }, { grant: request.roomId },
+  ]) expect(await participant.emitWithAck('ideas', { ...request, ...patch })).toEqual(unavailable)
+  expect(send).not.toHaveBeenCalled()
+  const hold = { ...at(room), questionId: request.questionId, revision: 1, version: 0, active: true }
+  const held = snapshot(family)
+  expect(await participant.emitWithAck('hold', hold)).toBe(true)
+  expect((await held).holding?.revision).toBe(1)
+  const snapshots: Snapshot[] = []
+  family.on('snapshot', view => snapshots.push(view))
+  expect(await participant.emitWithAck('ideas', request)).toEqual({ status: 'ready', options })
+  expect(await participant.emitWithAck('ideas', request)).toEqual(unavailable)
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(String(send.mock.calls[0]![1]!.body)).state).toBe(room.questions[0]!.text)
+  expect(snapshots).toHaveLength(0)
+  const report = operator('status')
+  expect(report).toContain('Prism 1 · 105B 1 · validated 1')
+  for (const secret of [room.questions[0]!.text, options[0]!, request.grant, room.roomId, 'fixture']) {
+    expect(report.includes(secret)).toBe(false)
+  }
+  const paused = snapshot(family)
+  await family.emitWithAck('input', { ...at(room), type: 'inputStarted' })
+  const newer = await paused
+  expect(newer.holding?.questionId).toBe(request.questionId)
+  expect(await participant.emitWithAck('ideas', { ...request, ...at(newer.room), attempt: 2 })).toEqual(unavailable)
+  const received = snapshot(family)
+  await family.emitWithAck('input', { ...at(newer.room), type: 'confirmed', text: 'Blue or green?', language: 'en-IN' })
+  const updated = await received
+  expect(await participant.emitWithAck('ideas', { ...request, ...at(updated.room), attempt: 3 })).toEqual(unavailable)
+  expect(send).toHaveBeenCalledTimes(2)
+  const lost = snapshot(participant)
+  family.disconnect()
+  await lost
+  const view = await snapshot(connect(member.session))
+  expect(view.ideas).toBeUndefined()
+  expect(view.replies).toEqual([])
+  expect(JSON.stringify([...snapshots, view]).includes(options[0]!)).toBe(false)
+})
+
+for (const action of ['typing', 'input', 'revoke', 'off', 'expiry', 'disconnect']) {
+  test(action + ' invalidates outstanding classification before 105B can start', async ctx => {
+    const pending = deferred<Response>()
+    const started = deferred<void>()
+    const send = vi.fn<typeof fetch>(() => { started.resolve(); return pending.promise })
+    const { participant, family, request, operator, advance, room, unavailable } = await suggestionRoom(ctx, send)
+    const response = participant.emitWithAck('ideas', request)
+    await started.promise
+    if (action === 'typing') participant.emit('cancelIdeas', { grant: request.grant, attempt: request.attempt })
+    if (action === 'input') await family.emitWithAck('input', { ...at(room), type: 'inputStarted' })
+    if (action === 'revoke') expect(await family.emitWithAck('allowIdeas', { grant: request.grant, allowed: false })).toBe(true)
+    if (action === 'off') operator('off')
+    if (action === 'expiry') { advance(liveLifetime); operator('status') }
+    if (action === 'disconnect') family.disconnect()
+    expect(await response).toEqual(unavailable)
+    expect(send.mock.calls[0]![1]?.signal?.aborted).toBe(true)
+    pending.resolve(Response.json(prism('open')))
+    expect(operator('status')).toContain('1/5 attempts')
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+}

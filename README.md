@@ -22,6 +22,8 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 05A lets the participant lead.** Tap **Hold my turn** to show which question you’re still answering. Your words stay private, and your family member can keep asking questions. **Release my turn** clears the signal and keeps your draft. **I want to say something** opens a blank message even before the first question. Check the exact words, language and voice before **Send text** or, when authorized, **Speak**. **Cancel message** returns to an uninterrupted reply. After an interruption, choose the draft to continue.
 
+**Stage 06 adds optional [private reply suggestions](docs/SUGGESTIONS.md).** Repeat, a moment, clarification and typing work immediately. With a separate operator grant and family permission, **Get suggestions** requests a question-form check from Prism. For a clear, supported question, Sarvam 105B can draft up to three constrained options in the selected reply language. **Show suggestions** opens the private list. Select wording to edit it. Only your explicit send or Speak delivers it. Independent messages have no suggestions.
+
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
 | Language | Native label | Locale | Default voice | Alternative |
@@ -88,7 +90,8 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 | Layer | Responsibility |
 | --- | --- |
-| [React and TypeScript](src/client/main.tsx) | Separate participant and family views. Practice suggestions are fixed examples. Selecting one fills the editor and leaves sending to the participant. |
+| [React and TypeScript](src/client/main.tsx) | Separate participant and family views. Practice examples are local. The participant can select one, edit it or type an original reply. |
+| [Suggestions](src/server/ideas.ts) | Checks family permission and the latest confirmed question. [Prism](src/server/prism.ts) and [105B](src/server/drafting.ts) share the operator allowance. Only the requesting participant receives validated wording. |
 | [Turn reducer](src/turn.ts) | Keeps a separate draft for each question and an independent message with its own ID. Each correction gets a new revision. Starting a new question advances the room generation and clears earlier approval. |
 | [Delivery guard](src/server/guard.ts) | Checks the room generation, draft version and either the question revision or independent message ID. Each hold has a version, and each approved delivery has a unique send ID. Late work cannot silently replace a newer choice. |
 | [Sarvam gateway](src/server/gateway.ts) | Shares the allowance among [Saaras](src/server/saaras.ts), [Bulbul](src/server/bulbul.ts) and [inline cloning](src/server/personal.ts). The [speech controller](src/server/speech.ts) checks the active turn before returning a transcript and before releasing speech. |
@@ -111,12 +114,12 @@ Local checks used Node.js 24.22.3 LTS and npm 11.5.1. Each column reports a sepa
 
 | Check | Stage 01 checkpoint | Current build |
 | --- | --- | --- |
-| `npm test` · Vitest | 19 passed | 135 passed |
+| `npm test` · Vitest | 19 passed | 160 passed |
 | `npm run typecheck` · strict TypeScript | Passed | Passed |
 | `npm run lint` · ESLint | Passed | Passed |
 | `npm run build` · client and server | Passed | Passed |
-| `npm run test:e2e` · Playwright | Added later | 54 passed in Chrome |
-| [Stage 05A WebKit checks](docs/STATUS.md) | Added later | 54 passed |
+| `npm run test:e2e` · Playwright | Added later | 66 passed in Chrome |
+| [Stage 06 WebKit checks](docs/STATUS.md) | Added later | 66 passed |
 
 The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all six stock speakers, manual overrides, consent, private language checks, blocked autoplay, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
 
@@ -124,13 +127,7 @@ The Playwright suite builds the app and starts a local production server on port
 
 ## Planned Sarvam integrations
 
-These are integration targets. Provider contracts, language coverage and output quality still need verification.
-
-| Service | Intended role |
-| --- | --- |
-| Prism | Classify the question to help choose reply controls. |
-| Sarvam 105B | Offer up to three short, editable suggestions. |
-| Mayura | Translate on request across all six language directions while preserving the original. |
+Mayura remains a target for optional translation across all six language directions while preserving the original. Provider coverage and translation quality still need verification.
 
 The participant must approve the exact outgoing wording, including any translation. Both people must know when a voice is synthetic. AI must never send or speak on the participant’s behalf without their deliberate action.
 

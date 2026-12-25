@@ -253,3 +253,8 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
   color: #634419;
   font-variant-numeric: tabular-nums;
 }
+.idea-panel { display: grid; gap: .6rem; min-width: 0; }
+.idea-toggle { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+.idea-toggle span { grid-area: 1 / 1; overflow-wrap: anywhere; }
+.idea-toggle span[aria-hidden="true"] { visibility: hidden; }
+.idea-toggle[aria-disabled="true"] { cursor: default; background: #e6ebe7; color: #364f49; }

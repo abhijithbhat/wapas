@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import { at, maxQuestions, maxText, type Question, type QuestionRef, type Ticket } from '../room.ts'
-import { turn, type Turn, type Action } from '../turn.ts'
+import { binding, turn, type Turn, type Action } from '../turn.ts'
+import { clarification } from '../ideas.ts'
 import { languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
-import type { PersonalView, Reply, VoiceMode } from '../protocol.ts'
+import type { IdeaPermission, PersonalView, Reply, VoiceMode } from '../protocol.ts'
 import { personalText } from '../personal.ts'
-import { copy, suggestions, type Words } from './copy.ts'
+import { copy, practiceOptions, type Words } from './copy.ts'
 import { LanguageChoice, Arrow } from './controls.tsx'
 import { newMessageId, rememberSpeaker, type ChangePersonal, type Request, type SpeechState } from './session.ts'
 import { PrivateCheck } from './personal.tsx'
@@ -23,6 +24,9 @@ type Props = {
   holding: QuestionRef | null
   changeHold: (target: QuestionRef, active: boolean) => Promise<void>
   holdBusy: boolean
+  ideas: IdeaPermission | undefined
+  getIdeas: () => void
+  allowIdeas: (allowed: boolean) => void
   live: boolean
   speak: (preview?: boolean) => void
   speech: SpeechState
@@ -64,8 +68,8 @@ function pending({ state, replies }: Props) {
     !replies.some(r => r.kind === 'reply' && r.source.id === q.id && r.source.revision === q.revision && !r.interim))
 }
 
-function isHeld(holding: QuestionRef | null, q: Question) {
-  return holding?.questionId === q.id && holding.revision === q.revision
+function sameQuestion(ref: QuestionRef | null | undefined, q: Question) {
+  return ref?.questionId === q.id && ref.revision === q.revision
 }
 
 type Writing = {
@@ -85,7 +89,7 @@ export function Family(props: Props & {
   const full = room.questions.length >= maxQuestions
   // Keep the held question in view as more questions arrive.
   const questions = pending(props).reverse()
-    .sort((a, b) => Number(isHeld(props.holding, b)) - Number(isHeld(props.holding, a)))
+    .sort((a, b) => Number(sameQuestion(props.holding, b)) - Number(sameQuestion(props.holding, a)))
   const begin = () => {
     player.startInput()
     return request(s => s.emitWithAck('input', { ...at(room), type: 'inputStarted' }))
@@ -166,10 +170,17 @@ export function Family(props: Props & {
         </div>
       </>}
     </section>
+    {props.ideas && <section className="panel stack">
+      <p id="family-ideas">{t.familyIdeas}</p>
+      <button className="outline" aria-describedby="family-ideas"
+        onClick={() => props.allowIdeas(!props.ideas?.allowed)}>
+        {props.ideas.allowed ? t.revokeIdeas : t.allowIdeas}
+      </button>
+    </section>}
     {!!questions.length && <section className="stack">
       <h2 className="section-title">{t.pending}</h2>
       {questions.map(q => {
-        const held = isHeld(props.holding, q)
+        const held = sameQuestion(props.holding, q)
         return <article key={q.id} className={held ? 'panel row holding' : 'panel row'}>
           <div role="status" aria-atomic="true">
             {held && <p>{t.answering}</p>}
@@ -189,7 +200,7 @@ export function Family(props: Props & {
 
 function Hold({ question, holding, holdBusy, changeHold, t, canSend }: Pick<Props,
   'holding' | 'holdBusy' | 'changeHold' | 't' | 'canSend'> & { question: Question }) {
-  const held = isHeld(holding, question)
+  const held = sameQuestion(holding, question)
   return <div className={held ? 'turn-control holding' : 'turn-control'}>
     <p role="status">{held && t.holding}</p>
     <button className="outline" aria-pressed={held} aria-describedby={'question-' + question.id}
@@ -197,6 +208,44 @@ function Hold({ question, holding, holdBusy, changeHold, t, canSend }: Pick<Prop
       onClick={() => void changeHold({ questionId: question.id, revision: question.revision }, !held)}>
       {held ? t.release : t.hold}
     </button>
+  </div>
+}
+
+function ReplyIdeas({ state, t, act, getIdeas, disabled }: Pick<Props, 'state' | 't' | 'act' | 'getIdeas'> & {
+  disabled: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const key = binding(state)
+  if (!key || key.kind === 'message') return null
+  const status = state.ideaStatus
+  const labels = {
+    idle: t.getIdeas, loading: t.loadingIdeas, ready: expanded ? t.hideIdeas : t.showIdeas,
+    neutral: t.neutralIdeas, unavailable: t.noIdeas,
+  }
+  const inactive = disabled || (status !== 'idle' && status !== 'ready')
+  // Reserve space for every label. A completion only changes the label.
+  // Opening a list and filling the editor each require a separate user action.
+  return <div className="idea-panel">
+    <small id="idea-disclosure">{t.ideaDisclosure}</small>
+    <div role="status" aria-atomic="true">
+      <button className="secondary idea-toggle" aria-describedby="idea-disclosure"
+        aria-expanded={status === 'ready' ? expanded : undefined} aria-disabled={inactive}
+        onClick={() => {
+          if (inactive) return
+          if (status === 'idle') getIdeas()
+          else setExpanded(!expanded)
+        }}>
+        {Object.entries(labels).map(([phase, label]) =>
+          <span key={phase} aria-hidden={status !== phase}>{label}</span>)}
+      </button>
+    </div>
+    {expanded && status === 'ready' && <div className="stack">
+      <small>{t.privateIdeas}</small>
+      <div className="choices" lang={key.language}>
+        {state.suggestions.map(text => <button className="outline" key={text} disabled={disabled}
+          onClick={() => act({ type: 'select', questionId: key.questionId, ideaKey: key, text })}>{text}</button>)}
+      </div>
+    </div>}
   </div>
 }
 
@@ -220,7 +269,9 @@ function Composer(props: Props & { question?: Question }) {
   const available = stock || (selected && checked && personalText(language, draft.text))
   const ready = canSend && !state.room.input && !composing && !!draft.text.trim() && !pendingVoice
   const phrases = copy[language]
-  const options = question ? suggestions(question.text, language) : []
+  const options = question && !live && !sameQuestion(state.requestedFor, question)
+    ? practiceOptions(question.text, language) : []
+  const offerIdeas = question && props.ideas?.allowed && question.id === state.room.questions.at(-1)?.id
   function choose(text: string, interim = false) {
     if (question) act({ type: 'select', questionId: question.id, text, interim })
   }
@@ -254,12 +305,12 @@ function Composer(props: Props & { question?: Question }) {
         auto={{ label: t.auto, active: !manual, choose: () => act({ type: 'language', language: 'auto' }) }}
         change={language => act({ type: 'language', language })} />
     </div>
-    {question && <><div className="choices" lang={language}>
-      {options.map(option => <button className="secondary" disabled={busy} key={option}
+    {question && <>{options.length > 0 && <div className="choices" lang={language}>
+      {options.map(option => <button className="secondary" disabled={busy || !!draft.text || !!composing} key={option}
         onClick={() => choose(option)}>{option}</button>)}
-    </div>
+    </div>}
     <div className="choices" lang={language}>
-      {[phrases.repeat, phrases.moment].map(option => <button className="outline" disabled={busy}
+      {[phrases.repeat, phrases.moment, clarification[language]].map(option => <button className="outline" disabled={busy || !!composing}
         key={option} onClick={() => choose(option, true)}>{option}</button>)}
     </div></>}
     <textarea aria-label={question ? t.draft : t.myMessage} value={draft.text} lang={language}
@@ -273,6 +324,9 @@ function Composer(props: Props & { question?: Question }) {
         setComposing(null)
         act({ type: 'edit', text: e.currentTarget.value })
       }} />
+    {offerIdeas ? <ReplyIdeas key={state.draftVersion} {...props}
+      disabled={!!draft.text || !canSend || !!composing || pendingVoice || playing} />
+      : question && state.ideaStatus === 'unavailable' && <p role="status">{t.noIdeas}</p>}
     <div className="voice-review stack">
       <div className="row">
         <small className="selection" role="status" aria-atomic="true">
@@ -360,7 +414,7 @@ export function Participant(props: Props) {
         return <article className="panel stack" key={q.id}>
           {q.revision > 1 && <small>{t.corrected}</small>}
           <h3 id={'question-' + q.id} lang={q.language}>{q.text}</h3>
-          {isHeld(props.holding, q) && <Hold {...props} question={q} />}
+          {sameQuestion(props.holding, q) && <Hold {...props} question={q} />}
           {draft.text && <div className="held">
             {draft.source && draft.source.revision !== q.revision &&
               <p>{t.earlier} · <span lang={draft.source.language}>{draft.source.text}</span></p>}

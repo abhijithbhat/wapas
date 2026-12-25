@@ -1,7 +1,8 @@
 import { detectReplyLanguage } from './detect.ts'
+import type { IdeaResult } from './ideas.ts'
 import { languageInfo, stockVoice, type Language, type SpeakerPreferences } from './languages.ts'
 import {
-  at, draftId, maxText, messageIdPattern, sameBinding, type Binding, type Question, type Review, type Room,
+  at, draftId, maxText, messageIdPattern, sameBinding, type Binding, type Question, type QuestionRef, type Review, type Room,
 } from './room.ts'
 
 type Draft = Readonly<{
@@ -27,6 +28,8 @@ export type Turn = Readonly<{
   draftVersion: number
   approval: Review | null
   suggestions: readonly string[]
+  ideaStatus: 'idle' | 'loading' | IdeaResult['status']
+  requestedFor?: QuestionRef
 }>
 
 export type Action =
@@ -34,7 +37,7 @@ export type Action =
   | { type: 'openMessage'; id: string }
   | { type: 'cancelMessage' }
   | { type: 'receipt'; messageId: string; text: string; language: Language; replacement: string }
-  | { type: 'select'; questionId: string; text: string; interim?: boolean }
+  | { type: 'select'; questionId: string; text: string; interim?: boolean; ideaKey?: Binding }
   | { type: 'edit'; text: string }
   | { type: 'discard'; questionId: string }
   | { type: 'sent'; review: Review }
@@ -43,7 +46,7 @@ export type Action =
   | { type: 'locale'; language: Language }
   | { type: 'language'; language: Language | 'auto' }
   | { type: 'voice'; voice: string }
-  | { type: 'suggestions'; key: Binding; options: readonly string[] }
+  | { type: 'suggestions'; key: Binding; options: readonly string[]; status?: Turn['ideaStatus'] }
   | { type: 'approve' }
 
 function preferredVoice(language: Language, voices: VoiceChoice) {
@@ -70,7 +73,7 @@ export function initialTurn(room: Room, locale: Language, speakers: SpeakerPrefe
   return {
     room, locale, voices, message: null, selected: room.questions.at(-1)?.id ?? null,
     drafts: new Map(room.questions.map(q => [q.id, blank(locale, voices)])),
-    draftVersion: 0, approval: null, suggestions: [],
+    draftVersion: 0, approval: null, suggestions: [], ideaStatus: 'idle',
   }
 }
 
@@ -92,12 +95,19 @@ function approve(state: Turn): Turn {
 
 export function turn(state: Turn, action: Action): Turn {
   if (state.room.closed) return state
-  if (action.type === 'suggestions') {
+  if (action.type === 'suggestions' || (action.type === 'select' && action.ideaKey)) {
     const key = binding(state)
-    return key && key.kind !== 'message' && !state.approval && sameBinding(key, action.key)
-      ? { ...state, suggestions: action.options.slice(0, 3) } : state
+    if (!key || key.kind === 'message' || state.approval || state.drafts.get(key.questionId)?.text ||
+        state.room.questions.at(-1)?.id !== key.questionId) return state
+    if (action.type === 'suggestions') {
+      if (!sameBinding(key, action.key)) return state
+      return { ...state, suggestions: action.options.slice(0, 3), ideaStatus: action.status ?? 'ready',
+        requestedFor: { questionId: key.questionId, revision: key.revision } }
+    }
+    if (!sameBinding(key, action.ideaKey!) || key.questionId !== action.questionId ||
+        state.ideaStatus !== 'ready' || !state.suggestions.includes(action.text)) return state
   }
-  const next = { ...state, draftVersion: state.draftVersion + 1, approval: null, suggestions: [] }
+  const next = { ...state, draftVersion: state.draftVersion + 1, approval: null, suggestions: [], ideaStatus: 'idle' as const }
   if (action.type === 'pause') return next
   if (action.type === 'sent') {
     const key = binding(state)

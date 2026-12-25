@@ -5,6 +5,7 @@ import { parseEnv } from 'node:util'
 import express from 'express'
 import { practice } from './practice.ts'
 import { Gateway } from './gateway.ts'
+import { thresholds } from './prism.ts'
 import { readOwnerReference } from './personal.ts'
 
 const host = process.env.HOST ?? '127.0.0.1'
@@ -27,7 +28,7 @@ function readKey() {
   return parseEnv(readFileSync('.env.local', 'utf8')).SARVAM_API_KEY
 }
 const local = host === '127.0.0.1' && process.stdin.isTTY
-const gateway = local ? new Gateway(readKey, fetch) : undefined
+const gateway = local ? new Gateway(readKey, fetch, Date.now, thresholds(process.env)) : undefined
 const reference = local && process.env.WAPAS_PERSONAL_VOICE === '1' ? readOwnerReference : undefined
 const { operator } = practice(app, http, Date.now, gateway, port, reference)
 

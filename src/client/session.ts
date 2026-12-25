@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { languages, stockVoice, type Language } from '../languages.ts'
-import type { Access, ClientEvents, PersonalAction, ServerEvents, Snapshot } from '../protocol.ts'
+import type { Access, ClientEvents, IdeaRequest, PersonalAction, ServerEvents, Snapshot } from '../protocol.ts'
+import type { IdeaResult } from '../ideas.ts'
 import { personalLine, personalText } from '../personal.ts'
 import { at, draftId, sameBinding, type QuestionRef, type Review, type Ticket } from '../room.ts'
 import { binding, initialTurn, turn, type Action, type Turn } from '../turn.ts'
@@ -87,10 +88,58 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   const [waiting, setWaiting] = useState<Ticket | null>(null)
   const [holdBusy, setHoldBusy] = useState(false)
   const speaking = useRef<Review | null>(null)
+  const attempt = useRef(0)
+  const thinking = useRef<IdeaRequest | null>(null)
   const socket = useRef<Connection | null>(null)
   const pending = useRef(false)
   const language = useRef(locale)
   const end = useRef(onEnd)
+
+  function cancelIdeas() {
+    const job = thinking.current
+    thinking.current = null
+    if (job && socket.current?.connected) {
+      socket.current.emit('cancelIdeas', { grant: job.grant, attempt: job.attempt })
+    }
+  }
+
+  async function getIdeas() {
+    const peer = socket.current
+    const { ideas, paired, role, live } = local?.view ?? {}
+    if (!local || !peer?.connected || !online || !live || !paired || role !== 'participant' ||
+        !ideas?.allowed || pending.current || thinking.current || speaking.current) return
+    const { state } = local
+    const key = binding(state)
+    if (!key || key.kind === 'message' || state.approval || state.drafts.get(key.questionId)?.text ||
+        key.questionId !== state.room.questions.at(-1)?.id) return
+    const job = {
+      ...at(key), questionId: key.questionId, revision: key.revision, language: key.language,
+      grant: ideas.grant, attempt: ++attempt.current,
+    }
+    thinking.current = job
+    // Unlike a send, this never locks typing, cancels speech or touches a hold.
+    function show(result: IdeaResult | { status: 'loading' }) {
+      setLocal(prev => !prev || prev.view.ideas?.grant !== job.grant ? prev : {
+        ...prev, state: turn(prev.state, { type: 'suggestions', key: key!, status: result.status,
+          options: result.status === 'ready' ? result.options : [] }),
+      })
+    }
+    show({ status: 'loading' })
+    const result = await peer.timeout(8500).volatile.emitWithAck('ideas', job).catch(() => null)
+    if (thinking.current !== job) return
+    if (!result) cancelIdeas()
+    thinking.current = null
+    show(result ?? { status: 'unavailable' })
+  }
+
+  async function allowIdeas(allowed: boolean) {
+    const peer = socket.current
+    const grant = local?.view.ideas?.grant
+    if (!peer?.connected || !grant || local?.view.role !== 'family') return
+    const ok = await peer.timeout(2000).emitWithAck('allowIdeas', { grant, allowed }).catch(() => false)
+    // Consent must never be ambiguous. Losing the connection revokes the lease.
+    if (!ok && peer.connected) peer.disconnect()
+  }
 
   async function changeHold(target: QuestionRef, active: boolean) {
     const peer = socket.current
@@ -116,6 +165,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   }
 
   function act(action: Action) {
+    cancelIdeas()
     const hold = local?.view.holding
     if (hold && (action.type === 'openMessage' ||
         (action.type === 'discard' && action.questionId === hold.questionId) ||
@@ -211,6 +261,8 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     })
     peer.on('stop', id => player.stop(id))
     peer.on('snapshot', view => {
+      if (thinking.current && (view.ideas?.grant !== thinking.current.grant ||
+          view.room.generation !== thinking.current.generation)) thinking.current = null
       const speakers = generation < 0 && view.role === 'participant' ? loadSpeakers() : undefined
       player.sync(view.room)
       if (!view.live || view.voiceMode === 'unavailable') player.stop()
@@ -225,6 +277,9 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
             view.room.generation < prev.view.room.generation)) return prev
         let state = prev ? turn(prev.state, { type: 'room', room: view.room })
           : initialTurn(view.room, language.current, speakers)
+        if (prev?.view.ideas?.grant !== view.ideas?.grant && state.ideaStatus !== 'idle') {
+          state = { ...state, suggestions: [], ideaStatus: view.ideas ? 'idle' : 'unavailable' }
+        }
         const id = state.message?.id
         const sent = id && view.replies.find(r => r.kind === 'message' && r.messageId === id)
         if (sent && sent.kind === 'message') {
@@ -238,6 +293,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     onlineAgain()
     return () => {
       player.close()
+      thinking.current = null
       speaking.current = null
       clearTimeout(timer)
       window.removeEventListener('offline', offline)
@@ -284,7 +340,8 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     await request(s => s.emitWithAck('personal', { grant, ...event }))
   }
 
-  return { local, online, failed, busy, act, request, speak, speech, changePersonal, waiting, changeHold, holdBusy, retry: () => {
+  return { local, online, failed, busy, act, request, speak, speech, changePersonal, waiting,
+    changeHold, holdBusy, getIdeas, allowIdeas, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }
 }

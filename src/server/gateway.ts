@@ -4,6 +4,10 @@ import { personalText } from '../personal.ts'
 import { clone, type Reference } from './personal.ts'
 import type { Language } from '../languages.ts'
 import { questionFile, transcribe } from './saaras.ts'
+import { inspectQuestion, type IdeaResult } from '../ideas.ts'
+import { classify, defaults, type Thresholds } from './prism.ts'
+import { planFor } from '../choices.ts'
+import { draftOptions } from './drafting.ts'
 
 export const liveLifetime = 5 * 60_000
 const maxCalls = 5
@@ -25,11 +29,14 @@ export class Gateway {
   #reserved = 0
   #bytes = 0
   #cloneStarts: number[] = []
+  #limits: Thresholds
+  #ideas = { prism: 0, drafts: 0, accepted: 0, neutral: 0, unavailable: 0 }
 
-  constructor(readKey: () => string | undefined, send: typeof fetch, now = Date.now) {
+  constructor(readKey: () => string | undefined, send: typeof fetch, now = Date.now, limits = defaults) {
     this.#readKey = readKey
     this.#send = send
     this.#now = now
+    this.#limits = limits
   }
 
   get status() {
@@ -42,6 +49,45 @@ export class Gateway {
 
   get busy() {
     return !!(this.#grant || this.#pending)
+  }
+
+  get diagnostics() { return { ...this.#ideas } }
+
+  // One deliberate request may consume two separately reserved attempts.
+  // No history, work keys, private drafts or voice settings reach either service.
+  async suggest(roomId: string, question: string, language: Language, cancelled: AbortSignal): Promise<IdeaResult> {
+    const unavailable = () => {
+      if (!cancelled.aborted) this.#ideas.unavailable++
+      return { status: 'unavailable' } as const
+    }
+    const neutral = () => {
+      this.#ideas.neutral++
+      return { status: 'neutral' } as const
+    }
+    if (!this.live(roomId) || cancelled.aborted || this.#pending) return unavailable()
+    const hint = inspectQuestion(question)
+    if (!hint) return neutral()
+    // Don't spend the last available Speak on a suggestion or exhaust the
+    // lease between validating a batch and showing it to the participant.
+    if (this.#attempts + 2 >= maxCalls || this.#reserved + 2 >= creditCeiling) return unavailable()
+    const bytes = Buffer.byteLength(question)
+    const form = await this.#run(roomId, cancelled, bytes, 1, (key, signal) => {
+      this.#ideas.prism++
+      return classify(this.#send, key, question, signal, this.#limits)
+    }, false, 2500)
+    if (!form || cancelled.aborted) return unavailable()
+    if (form === 'unclear' || (hint === 'question' ? form !== 'yes_no' && form !== 'open' : hint !== form)) {
+      return neutral()
+    }
+    const plan = planFor(question, language, form)
+    if (!plan) return neutral()
+    const options = await this.#run(roomId, cancelled, bytes, 1, (key, signal) => {
+      this.#ideas.drafts++
+      return draftOptions(this.#send, key, question, language, form, plan, signal)
+    }, false, 5000)
+    if (!options || cancelled.aborted) return unavailable()
+    this.#ideas.accepted++
+    return { status: 'ready', options }
   }
 
   enable(roomId: string, confirmation: string) {
@@ -83,7 +129,7 @@ export class Gateway {
   }
 
   async #run<T>(roomId: string, cancelled: AbortSignal, bytes: number, reserve: number,
-    run: (key: string, signal: AbortSignal) => Promise<T>, reference = false): Promise<T | null> {
+    run: (key: string, signal: AbortSignal) => Promise<T>, reference = false, deadline = timeout): Promise<T | null> {
     const grant = this.#grant
     if (!grant || !this.live(roomId) || this.depleted || this.#pending || cancelled.aborted ||
         !(reserve > 0 && this.#reserved + reserve <= creditCeiling)) return null
@@ -98,9 +144,15 @@ export class Gateway {
     this.#bytes += bytes
     const pending = new AbortController()
     this.#pending = pending
-    const signal = AbortSignal.any([pending.signal, cancelled, AbortSignal.timeout(timeout)])
+    const signal = AbortSignal.any([pending.signal, cancelled, AbortSignal.timeout(deadline)])
+    let abort: () => void
+    const stop = new Promise<never>((_, reject) => {
+      abort = () => reject(new Error('Request stopped'))
+    })
+    signal.addEventListener('abort', abort!, { once: true })
     try {
-      const result = await run(grant.key, signal)
+      signal.throwIfAborted()
+      const result = await Promise.race([run(grant.key, signal), stop])
       signal.throwIfAborted()
       return this.#grant === grant && this.live(roomId) ? result : null
     } catch {
@@ -109,6 +161,7 @@ export class Gateway {
       if (this.#grant === grant && !cancelled.aborted) this.disable()
       return null
     } finally {
+      signal.removeEventListener('abort', abort!)
       this.#pending = null
     }
   }

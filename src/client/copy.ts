@@ -1,3 +1,5 @@
+import { inspectQuestion } from '../ideas.ts'
+import { planFor } from '../choices.ts'
 import type { Language } from '../languages.ts'
 
 const english = {
@@ -21,7 +23,7 @@ const english = {
   saveVoice: 'Remembered for this language in this browser.',
   listen: 'Allow synthetic voice replies to play on this device when Live is enabled.',
   operator: 'Local operator code', operatorHelp: 'For the person running Wapas on this computer. Keep the code private.',
-  voiceHelp: 'Speak sends these exact words to Sarvam for speech and to your family member. Suggestions are still practice examples.',
+  voiceHelp: 'Speak sends these exact words to Sarvam for speech and to your family member.',
   preparing: 'Waiting for playback. Editing cancels speech.',
   tooLong: 'For speech, use up to 80 characters and 240 bytes. You can still send text.',
   voiceFailed: 'Speech unavailable. Check with your family member before sending the text.',
@@ -61,7 +63,13 @@ const english = {
   writeMessage: 'Write your own message…', cancelMessage: 'Cancel message',
   separate: 'This message will be sent on its own. Your replies stay separate.',
   conversation: 'Conversation', sentAll: 'Sent messages',
-  simple: ['Yes.', 'No.', 'I’m not sure.'], visit: ['Come over.', 'Another day.', 'Let me think.'],
+  allowIdeas: 'Allow reply suggestions', revokeIdeas: 'Stop sharing for suggestions',
+  familyIdeas: 'If you allow it, your family member can send the latest confirmed question and reply language to Sarvam for private suggestions.',
+  ideaDisclosure: 'Get suggestions sends only this question and your reply language to Sarvam. Uses up to two paid requests.',
+  getIdeas: 'Get suggestions', loadingIdeas: 'Preparing suggestions…', showIdeas: 'Show suggestions',
+  neutralIdeas: 'Please clarify or type your own reply.', noIdeas: 'Suggestions unavailable. You can still type.',
+  privateIdeas: 'Private suggestions · Select one to edit', hideIdeas: 'Hide suggestions',
+  visit: ['Come over.', 'Another day.', 'Let me think.'],
 }
 
 export type Words = typeof english
@@ -88,7 +96,7 @@ export const copy: Record<Language, Words> = {
     saveVoice: 'ಈ ಭಾಷೆಗೆ ಆಯ್ಕೆ ಮಾಡಿದ ಧ್ವನಿಯನ್ನು ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ನೆನಪಿಡಲಾಗುತ್ತದೆ.',
     listen: 'ಲೈವ್ ಸಕ್ರಿಯವಾದಾಗ ಈ ಸಾಧನದಲ್ಲಿ ಕೃತಕ ಧ್ವನಿಯ ಉತ್ತರಗಳನ್ನು ಕೇಳಲು ಅನುಮತಿಸಿ.',
     operator: 'ಸ್ಥಳೀಯ ನಿರ್ವಾಹಕರ ಕೋಡ್', operatorHelp: 'ಈ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ Wapas ನಡೆಸುವವರಿಗೆ ಮಾತ್ರ. ಕೋಡ್ ಖಾಸಗಿಯಾಗಿರಲಿ.',
-    voiceHelp: 'ಮಾತನಾಡಿ ಒತ್ತಿದರೆ ಈ ಪದಗಳನ್ನು ಧ್ವನಿಗಾಗಿ Sarvam ಗೆ ಮತ್ತು ನಿಮ್ಮ ಕುಟುಂಬದವರಿಗೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಆಯ್ಕೆಗಳು ಅಭ್ಯಾಸದ ಉದಾಹರಣೆಗಳು.',
+    voiceHelp: 'ಮಾತನಾಡಿ ಒತ್ತಿದರೆ ಈ ಪದಗಳನ್ನು ಧ್ವನಿಗಾಗಿ Sarvam ಗೆ ಮತ್ತು ನಿಮ್ಮ ಕುಟುಂಬದವರಿಗೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.',
     preparing: 'ಧ್ವನಿಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ. ಸಂಪಾದಿಸಿದರೆ ಧ್ವನಿ ರದ್ದಾಗುತ್ತದೆ.',
     tooLong: 'ಧ್ವನಿಗೆ 80 ಅಕ್ಷರಗಳು ಮತ್ತು 240 ಬೈಟ್‌ಗಳ ಮಿತಿ ಇದೆ. ಪಠ್ಯ ಕಳುಹಿಸಬಹುದು.',
     voiceFailed: 'ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ. ಪಠ್ಯ ಕಳುಹಿಸುವ ಮೊದಲು ಕುಟುಂಬದವರೊಂದಿಗೆ ಪರಿಶೀಲಿಸಿ.',
@@ -128,7 +136,13 @@ export const copy: Record<Language, Words> = {
     writeMessage: 'ನಿಮ್ಮ ಸಂದೇಶ ಬರೆಯಿರಿ…', cancelMessage: 'ಸಂದೇಶ ರದ್ದುಮಾಡಿ',
     separate: 'ಈ ಸಂದೇಶವನ್ನು ಪ್ರತ್ಯೇಕವಾಗಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ನಿಮ್ಮ ಉತ್ತರಗಳು ಪ್ರತ್ಯೇಕವಾಗಿಯೇ ಇರುತ್ತವೆ.',
     conversation: 'ಸಂಭಾಷಣೆ', sentAll: 'ಕಳುಹಿಸಿದ ಸಂದೇಶಗಳು',
-    simple: ['ಹೌದು.', 'ಇಲ್ಲ.', 'ಖಚಿತವಿಲ್ಲ.'], visit: ['ಬಾ.', 'ಇನ್ನೊಂದು ದಿನ.', 'ಯೋಚಿಸಿ ಹೇಳುತ್ತೇನೆ.'],
+    allowIdeas: 'ಉತ್ತರದ ಸಲಹೆಗಳಿಗೆ ಅನುಮತಿಸಿ', revokeIdeas: 'ಸಲಹೆಗಳಿಗಾಗಿ ಹಂಚಿಕೊಳ್ಳುವುದನ್ನು ನಿಲ್ಲಿಸಿ',
+    familyIdeas: 'ನೀವು ಅನುಮತಿಸಿದರೆ ನಿಮ್ಮ ಮನೆಯವರು ಖಾಸಗಿ ಸಲಹೆಗಳಿಗಾಗಿ ಕೊನೆಯದಾಗಿ ದೃಢಪಡಿಸಿದ ಪ್ರಶ್ನೆ ಮತ್ತು ಉತ್ತರದ ಭಾಷೆಯನ್ನು Sarvam ಗೆ ಕಳುಹಿಸಬಹುದು.',
+    ideaDisclosure: 'ಸಲಹೆ ಪಡೆಯಲು ಈ ಪ್ರಶ್ನೆ ಮತ್ತು ಉತ್ತರದ ಭಾಷೆಯನ್ನು ಮಾತ್ರ Sarvam ಗೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಶುಲ್ಕವಿರುವ ಎರಡು ವಿನಂತಿಗಳವರೆಗೆ ಬಳಸಬಹುದು.',
+    getIdeas: 'ಸಲಹೆ ಪಡೆಯಿರಿ', loadingIdeas: 'ಸಲಹೆಗಳನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ…', showIdeas: 'ಸಲಹೆಗಳನ್ನು ತೋರಿಸಿ',
+    neutralIdeas: 'ವಿವರಣೆ ಕೇಳಿ ಅಥವಾ ನಿಮ್ಮ ಉತ್ತರವನ್ನು ಬರೆಯಿರಿ.', noIdeas: 'ಸಲಹೆಗಳು ಲಭ್ಯವಿಲ್ಲ. ನೀವು ಬರೆಯಬಹುದು.',
+    privateIdeas: 'ಖಾಸಗಿ ಸಲಹೆಗಳು · ತಿದ್ದಲು ಒಂದನ್ನು ಆಯ್ಕೆಮಾಡಿ', hideIdeas: 'ಸಲಹೆಗಳನ್ನು ಮರೆಮಾಡಿ',
+    visit: ['ಬಾ.', 'ಇನ್ನೊಂದು ದಿನ.', 'ಯೋಚಿಸಿ ಹೇಳುತ್ತೇನೆ.'],
   },
   'ml-IN': {
     practice: 'പരിശീലനം', textReplies: 'എഴുത്തിൽ മറുപടി', locale: 'സ്ക്രീനിലെ ഭാഷ',
@@ -151,7 +165,7 @@ export const copy: Record<Language, Words> = {
     saveVoice: 'ഈ ഭാഷയ്ക്ക് തിരഞ്ഞെടുത്ത ശബ്ദം ഈ ബ്രൗസറിൽ ഓർത്തുവയ്ക്കും.',
     listen: 'ലൈവ് സജീവമാകുമ്പോൾ കൃത്രിമ ശബ്ദത്തിലുള്ള മറുപടികൾ ഈ ഉപകരണത്തിൽ കേൾക്കാൻ അനുവദിക്കുക.',
     operator: 'ലോക്കൽ ഓപ്പറേറ്റർ കോഡ്', operatorHelp: 'ഈ കമ്പ്യൂട്ടറിൽ Wapas പ്രവർത്തിപ്പിക്കുന്നയാൾക്ക് മാത്രം. കോഡ് സ്വകാര്യമായി സൂക്ഷിക്കുക.',
-    voiceHelp: 'സംസാരിക്കുക അമർത്തിയാൽ ഈ വാക്കുകൾ ശബ്ദമാക്കാൻ Sarvam നും നിങ്ങളുടെ കുടുംബാംഗത്തിനും അയയ്ക്കും. നിർദ്ദേശങ്ങൾ പരിശീലനത്തിനുള്ള ഉദാഹരണങ്ങളാണ്.',
+    voiceHelp: 'സംസാരിക്കുക അമർത്തിയാൽ ഈ വാക്കുകൾ ശബ്ദമാക്കാൻ Sarvam നും നിങ്ങളുടെ കുടുംബാംഗത്തിനും അയയ്ക്കും.',
     preparing: 'ശബ്ദത്തിനായി കാത്തിരിക്കുന്നു. തിരുത്തിയാൽ ശബ്ദം റദ്ദാകും.',
     tooLong: 'ശബ്ദത്തിന് 80 അക്ഷരങ്ങളും 240 ബൈറ്റുകളും വരെ ഉപയോഗിക്കാം. എഴുത്ത് അയയ്ക്കാം.',
     voiceFailed: 'ശബ്ദം ലഭ്യമല്ല. എഴുത്ത് അയയ്ക്കും മുൻപ് കുടുംബാംഗത്തോട് ചോദിക്കുക.',
@@ -191,11 +205,24 @@ export const copy: Record<Language, Words> = {
     writeMessage: 'നിങ്ങളുടെ സന്ദേശം എഴുതുക…', cancelMessage: 'സന്ദേശം റദ്ദാക്കുക',
     separate: 'ഈ സന്ദേശം തനിയെ അയയ്ക്കും. നിങ്ങളുടെ മറുപടികൾ വേറെയായി തുടരും.',
     conversation: 'സംഭാഷണം', sentAll: 'അയച്ച സന്ദേശങ്ങൾ',
-    simple: ['അതെ.', 'ഇല്ല.', 'ഉറപ്പില്ല.'], visit: ['വാ.', 'വേറൊരു ദിവസം.', 'ആലോചിച്ചിട്ട് പറയാം.'],
+    allowIdeas: 'മറുപടി നിർദ്ദേശങ്ങൾ അനുവദിക്കുക', revokeIdeas: 'നിർദ്ദേശങ്ങൾക്കായി പങ്കിടുന്നത് നിർത്തുക',
+    familyIdeas: 'നിങ്ങൾ അനുവദിച്ചാൽ സ്വകാര്യ നിർദ്ദേശങ്ങൾക്കായി ഒടുവിൽ സ്ഥിരീകരിച്ച ചോദ്യവും മറുപടിയുടെ ഭാഷയും നിങ്ങളുടെ കുടുംബാംഗത്തിന് Sarvam ന് അയയ്ക്കാം.',
+    ideaDisclosure: 'നിർദ്ദേശങ്ങൾക്കായി ഈ ചോദ്യവും മറുപടിയുടെ ഭാഷയും മാത്രം Sarvam ന് അയയ്ക്കും. പണം ഈടാക്കുന്ന രണ്ട് അഭ്യർത്ഥനകൾ വരെ ഉപയോഗിക്കാം.',
+    getIdeas: 'നിർദ്ദേശങ്ങൾ നേടുക', loadingIdeas: 'നിർദ്ദേശങ്ങൾ തയ്യാറാക്കുന്നു…', showIdeas: 'നിർദ്ദേശങ്ങൾ കാണിക്കുക',
+    neutralIdeas: 'വിശദീകരണം ചോദിക്കുകയോ സ്വന്തമായി എഴുതുകയോ ചെയ്യാം.', noIdeas: 'നിർദ്ദേശങ്ങൾ ലഭ്യമല്ല. നിങ്ങൾക്ക് എഴുതാം.',
+    privateIdeas: 'സ്വകാര്യ നിർദ്ദേശങ്ങൾ · തിരുത്താൻ ഒന്ന് തിരഞ്ഞെടുക്കുക', hideIdeas: 'നിർദ്ദേശങ്ങൾ മറയ്ക്കുക',
+    visit: ['വാ.', 'വേറൊരു ദിവസം.', 'ആലോചിച്ചിട്ട് പറയാം.'],
   },
 }
 
-export function suggestions(question: string, language: Language) {
-  const words = copy[language]
-  return /\b(come|visit)\b|ಬರಲಾ|ಬರಲಿ|വരട്ടേ|വരാമോ/iu.test(question) ? words.visit : words.simple
+// Practice is local. Keep the existing visit exercise for straightforward
+// invitations. Never offer a generic yes/no answer for an arbitrary question.
+export function practiceOptions(question: string, language: Language) {
+  const hint = inspectQuestion(question)
+  if (!hint) return []
+  if (hint === 'question') {
+    return /\b(?:can|shall|may) i (?:come|visit)\b|ಬರಲಾ|ಬರಲಿ|വരട്ടേ|വരാമോ/iu.test(question)
+      ? copy[language].visit : []
+  }
+  return planFor(question, language, hint)?.groups.map(group => group[0]!) ?? []
 }

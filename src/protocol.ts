@@ -1,9 +1,23 @@
 import type { Input, Question, Review, Room, Ticket } from './room.ts'
+import type { Language } from './languages.ts'
 
 export type Role = 'participant' | 'family'
 export type Access = { session: string; expiresAt: number }
 export type Invite = { token: string; expiresAt: number }
 export type TextSend = Omit<Review, 'voice'> & { interim?: boolean }
+export type VoiceMode = 'stock' | 'personal' | 'unavailable'
+export type PersonalView = {
+  grant: string
+  phase: 'consent' | 'ready' | 'unavailable'
+  checked: readonly Language[]
+  heard: Pick<Ticket, 'sendId' | 'language' | 'draftVersion'> | null
+}
+export type PersonalAction =
+  | { action: 'consent'; ownVoice: true }
+  | { action: 'revoke' | 'stock' }
+  | { action: 'accept'; sendId: string }
+  | { action: 'select'; language: Language }
+export type SpeakRequest = Review & { interim: boolean; preview?: boolean | undefined; grant?: string | undefined }
 export type Reply = Pick<Review, 'language' | 'text'> & {
   sendId: string; source: Question; interim: boolean; voice?: string
 }
@@ -17,13 +31,16 @@ export type Snapshot = {
   live: boolean
   operatorCode: string | null
   playing: boolean
+  voiceMode: VoiceMode
+  personal?: PersonalView
 }
 export type Command = 'invite' | 'revoke' | 'end' | 'leave'
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
   input: (event: Input, reply: Ack) => void
   send: (review: TextSend, reply: Ack) => void
-  speak: (review: Review & { interim: boolean }, reply: Ack) => void
+  personal: (event: PersonalAction & { grant: string }, reply: Ack) => void
+  speak: (review: SpeakRequest, reply: Ack) => void
   cancelSpeech: (version: number) => void
   play: (sendId: string, reply: Ack) => void
   playback: (sendId: string, state: 'started' | 'finished' | 'failed') => void

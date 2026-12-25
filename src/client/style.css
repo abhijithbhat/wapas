@@ -221,3 +221,8 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
 @media (max-width: 430px) {
   header::after { content: ""; order: 2; width: 100%; height: 0; }
 }
+
+.voice-bar { padding: .9rem 1.2rem; background: #e6f2eb; color: #114c41; }
+.voice-bar .listen { margin: 0; max-width: 100%; align-items: start; }
+.voice-bar strong, .voice-options strong { overflow-wrap: anywhere; }
+.voice-options .choices { margin-block: .6rem; }

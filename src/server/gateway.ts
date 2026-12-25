@@ -1,5 +1,7 @@
 import type { Review } from '../room.ts'
 import { convert, requestBody } from './bulbul.ts'
+import { personalText } from '../personal.ts'
+import { clone, type Reference } from './personal.ts'
 
 export const liveLifetime = 5 * 60_000
 const maxCalls = 5
@@ -20,6 +22,7 @@ export class Gateway {
   #attempts = 0
   #reserved = 0
   #bytes = 0
+  #cloneStarts: number[] = []
 
   constructor(readKey: () => string | undefined, send: typeof fetch, now = Date.now) {
     this.#readKey = readKey
@@ -58,15 +61,22 @@ export class Gateway {
     this.#pending?.abort()
   }
 
-  async speak(review: Review, cancelled: AbortSignal): Promise<ArrayBuffer | null> {
+  async speak(review: Review, cancelled: AbortSignal, reference?: Reference): Promise<ArrayBuffer | null> {
     const grant = this.#grant
-    const body = requestBody(review)
-    if (!grant || !this.live(review.roomId) || this.depleted || this.#pending || !body ||
+    if (!grant || !this.live(review.roomId) || this.depleted || this.#pending ||
         cancelled.aborted) return null
+    const body = reference ? null : requestBody(review)
+    if (reference ? review.voice !== 'personal' || !personalText(review.language, review.text) : !body) return null
     // Count UTF-8 bytes as characters and round each attempt up to a whole credit.
     const bytes = Buffer.byteLength(review.text)
     const reserve = Math.ceil(bytes * creditsPerThousand / 1000)
     if (!(reserve > 0 && this.#reserved + reserve <= creditCeiling)) return null
+    if (reference) {
+      const now = this.#now()
+      this.#cloneStarts = this.#cloneStarts.filter(at => now - at < 2000)
+      if (this.#cloneStarts.length >= 2) return null
+      this.#cloneStarts.push(now)
+    }
     this.#attempts++
     this.#reserved += reserve
     this.#bytes += bytes
@@ -74,7 +84,9 @@ export class Gateway {
     this.#pending = pending
     const signal = AbortSignal.any([pending.signal, cancelled, AbortSignal.timeout(timeout)])
     try {
-      const pcm = await convert(this.#send, grant.key, body, signal)
+      const pcm = reference
+        ? await clone(this.#send, grant.key, review, reference, signal)
+        : await convert(this.#send, grant.key, body!, signal)
       return !signal.aborted && this.#grant === grant && this.live(review.roomId) ? pcm : null
     } catch {
       // Never propagate provider bodies, headers, or errors. Require a new operator

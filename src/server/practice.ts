@@ -25,7 +25,13 @@ const send = z.strictObject({
   ...stamp, questionId: z.uuid(), revision, draftVersion: z.int().nonnegative(), language, text,
   interim: z.boolean().default(false),
 })
-const speak = send.extend({ voice: z.string().max(48) })
+const speak = send.extend({ voice: z.string().max(48), preview: z.boolean().optional(), grant: z.uuid().optional() })
+const personal = z.discriminatedUnion('action', [
+  z.strictObject({ grant: z.uuid(), action: z.literal('consent'), ownVoice: z.literal(true) }),
+  z.strictObject({ grant: z.uuid(), action: z.enum(['revoke', 'stock']) }),
+  z.strictObject({ grant: z.uuid(), action: z.literal('accept'), sendId: z.uuid() }),
+  z.strictObject({ grant: z.uuid(), action: z.literal('select'), language }),
+])
 
 const token = () => randomBytes(32).toString('base64url')
 const credential = z.string().regex(/^[a-zA-Z0-9_-]{43}$/)
@@ -47,16 +53,21 @@ export type Conversation = {
 function publish(c: Conversation) {
   const room = c.guard.room
   if (room.closed) return
+  const owner = c.speech?.personal
   const shared = {
     room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.replies,
     live: !!c.speech?.live, playing: !!c.speech?.playing,
+    voiceMode: owner?.mode ?? 'stock' as const,
   }
-  c.participant.socket?.emit('snapshot', { ...shared, role: 'participant', invite: c.invite, operatorCode: c.code })
+  c.participant.socket?.emit('snapshot', { ...shared, role: 'participant', invite: c.invite, operatorCode: c.code,
+    ...(owner && { personal: owner.view() }) })
   c.family?.socket?.emit('snapshot', { ...shared, role: 'family', invite: null, operatorCode: null })
 }
 
-export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, port?: number) {
+export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, port?: number,
+  readReference?: () => Buffer) {
   const rooms = new Set<Conversation>()
+  let personalUsed = false
   function sameOrigin({ headers }: IncomingMessage) {
     const { origin, host } = headers
     const site = headers['sec-fetch-site']
@@ -74,6 +85,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
 
   function disable(c: Conversation) {
     if (!c.speech) return
+    c.speech.personal?.revoke()
     c.speech.cancel()
     c.speech = null
     gateway?.disable()
@@ -106,7 +118,9 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       return [active ? 'Live' : 'Practice', attempts + '/5 attempts', bytes + ' bytes',
         reserved + '/5 credits reserved (estimate)'].join(' · ')
     }
-    const match = /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    const own = /^personal\s+([0-9a-f]{12})\s+(verified-5)\s+own-voice$/.exec(line)
+    if (own && (!readReference || personalUsed)) return 'Unavailable · Personal voice is disabled or already used.'
+    const match = own ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
     if (!match) return 'Unavailable · Use status, off, or live <code> verified-5 after checking Indus.'
     if (active) return 'Unavailable · Live is already active. Type off to stop.'
     if (gateway.depleted) return 'Unavailable · Local test limit reached. Check status and Indus.'
@@ -118,7 +132,8 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     if (!gateway.enable(c.guard.room.roomId, match[2]!)) {
       return 'Unavailable · Cannot load SARVAM_API_KEY. Check the server environment or the project’s .env.local in development.'
     }
-    c.speech = new Speech(c, gateway, now, () => update(c))
+    if (own) personalUsed = true
+    c.speech = new Speech(c, gateway, now, () => update(c), own ? readReference : undefined)
     update(c)
     return 'Live · up to 5 minutes · off to stop'
   }
@@ -251,12 +266,19 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       ack(true)
       update(c)
     })
+    socket.on('personal', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const event = personal.safeParse(raw)
+      if (role !== 'participant' || !c.speech?.personal || !event.success) return ack(false)
+      const ok = c.speech.change(event.data)
+      update(c)
+      ack(ok)
+    })
     socket.on('speak', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const parsed = speak.safeParse(raw)
       if (!c.speech || !parsed.success || !canAnswer(parsed.data)) return ack(false)
-      const { interim, ...review } = parsed.data
-      void c.speech.speak(review, interim, ack)
+      void c.speech.speak(parsed.data, ack)
     })
     socket.on('cancelSpeech', version => {
       if (active() && role === 'participant' && Number.isSafeInteger(version)) {
@@ -266,11 +288,11 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     })
     socket.on('play', async (id, ack) => {
       if (typeof ack !== 'function') return
-      if (!active() || role !== 'family' || !c.speech) return ack(false)
-      ack(await c.speech.play(id))
+      if (!active() || !c.speech) return ack(false)
+      ack(await c.speech.play(role, id))
     })
     socket.on('playback', (id, state) => {
-      if (active() && role === 'family') c.speech?.playback(id, state)
+      if (active()) c.speech?.playback(role, id, state)
     })
     socket.on('command', (command, ack) => {
       if (typeof ack !== 'function' || !active()) return

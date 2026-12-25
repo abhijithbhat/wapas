@@ -7,6 +7,7 @@ import { Arrow, InvitePanel, LanguageChoice } from './controls.tsx'
 import { Family, Participant } from './conversation.tsx'
 import { enter, launch, remember, useRoom } from './session.ts'
 import { Playback } from './playback.ts'
+import { VoiceBar } from './personal.tsx'
 import './style.css'
 
 type Exit = 'expired' | 'ended' | 'left'
@@ -15,7 +16,8 @@ function Room({ access, locale, end, player, header }: {
   access: Access; locale: Language; end: (reason: Exit) => void
   player: Playback; header: (live: boolean) => React.ReactNode
 }) {
-  const { local, online, busy, act, failed, request, retry, speak, speech, waiting } = useRoom(access, locale, end, player)
+  const { local, online, busy, act, failed, request, retry, speak, speech, changePersonal, waiting } =
+    useRoom(access, locale, end, player)
   const [confirm, setConfirm] = useState(false)
   const t = copy[locale]
   function command(action: Command) {
@@ -30,6 +32,8 @@ function Room({ access, locale, end, player, header }: {
   const props = local && {
     t, state: local.state, act, request, busy, replies: local.view.replies, canSend: linked && !busy,
     live, speak, speech, playing: local.view.playing,
+    mode: local.view.voiceMode, personal: local.view.personal, changePersonal,
+    playCheck: waiting ? () => void player.play() : null,
   }
   return <>{header(live)}<main className="room stack">
     {!online ? <div className="row notice" role="status">
@@ -41,6 +45,8 @@ function Room({ access, locale, end, player, header }: {
         {linked && <span className="presence" role="status">{t.paired}</span>}
         {!confirm && <button className="quiet" onClick={() => setConfirm(true)}>{leave}</button>}
       </div>
+      {live && <VoiceBar key={props.personal?.grant} t={t} personal={props.personal} mode={props.mode}
+        change={changePersonal} busy={busy || speech === 'checking' || speech === 'pending' || props.playing} />}
       {confirm && <section className="panel stack" role="alert">
         <p>{t.confirmEnd}</p>
         <div className="row">
@@ -49,6 +55,7 @@ function Room({ access, locale, end, player, header }: {
         </div>
       </section>}
       {speech === 'failed' && <p className="notice" role="alert">{family ? t.playFailed : t.voiceFailed}</p>}
+      {speech === 'personalFailed' && props.mode !== 'unavailable' && <p className="notice" role="alert">{t.lostVoice}</p>}
       {family ? <Family {...props} player={player} waiting={waiting} /> : local.view.joined
         ? <Participant {...props} />
         : <InvitePanel key={local.view.invite?.expiresAt} invite={local.view.invite} t={t}

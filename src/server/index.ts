@@ -5,6 +5,7 @@ import { parseEnv } from 'node:util'
 import express from 'express'
 import { practice } from './practice.ts'
 import { Gateway } from './gateway.ts'
+import { readOwnerReference } from './personal.ts'
 
 const host = process.env.HOST ?? '127.0.0.1'
 const port = Number(process.env.PORT ?? 3000)
@@ -27,7 +28,8 @@ function readKey() {
 }
 const local = host === '127.0.0.1' && process.stdin.isTTY
 const gateway = local ? new Gateway(readKey, fetch) : undefined
-const { operator } = practice(app, http, Date.now, gateway, port)
+const reference = local && process.env.WAPAS_PERSONAL_VOICE === '1' ? readOwnerReference : undefined
+const { operator } = practice(app, http, Date.now, gateway, port, reference)
 
 if (dev) {
   // Keep the API private inside this process. Only Vite's origin is opened by the browser.

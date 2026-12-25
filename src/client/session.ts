@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { languages, stockVoice, type Language } from '../languages.ts'
-import type { Access, ClientEvents, ServerEvents, Snapshot } from '../protocol.ts'
+import type { Access, ClientEvents, PersonalAction, ServerEvents, Snapshot } from '../protocol.ts'
+import { personalLine, personalText } from '../personal.ts'
 import { sameBinding, type Review, type Ticket } from '../room.ts'
-import { initialTurn, turn, type Action, type Turn } from '../turn.ts'
+import { binding, initialTurn, turn, type Action, type Turn } from '../turn.ts'
 import type { Playback } from './playback.ts'
 
 type Connection = Socket<ServerEvents, ClientEvents>
@@ -76,7 +77,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   const [online, setOnline] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [speech, setSpeech] = useState<'pending' | 'failed' | null>(null)
+  const [speech, setSpeech] = useState<'pending' | 'checking' | 'failed' | 'personalFailed' | null>(null)
   const [waiting, setWaiting] = useState<Ticket | null>(null)
   const speaking = useRef<Review | null>(null)
   const socket = useRef<Connection | null>(null)
@@ -86,6 +87,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
 
   function act(action: Action) {
     if (speaking.current && action.type !== 'approve') {
+      player.stop()
       const peer = socket.current
       if (peer?.connected) peer.emit('cancelSpeech', speaking.current.draftVersion)
       speaking.current = null
@@ -94,24 +96,37 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     setLocal(prev => prev && { ...prev, state: turn(prev.state, action) })
   }
 
-  async function speak() {
+  async function speak(preview = false) {
     const peer = socket.current
     if (!peer?.connected || !navigator.onLine || !online || pending.current || speaking.current ||
         !local?.view.live || local.view.playing || local.view.role !== 'participant') return
-    const review = turn(local.state, { type: 'approve' }).approval
-    if (!review || !stockVoice(review.language, review.voice)) return
-    const interim = local.state.drafts.get(review.questionId)!.interim
-    act({ type: 'approve' })
+    const { state, view } = local
+    const action = { type: preview ? 'pause' : 'approve' } as const
+    const next = turn(state, action)
+    const key = binding(next)
+    const review = preview && key ? { ...key, voice: 'personal', text: personalLine[key.language] } : next.approval
+    if (!review) return
+    const personal = review.voice === 'personal'
+    if (personal) {
+      if (view.personal?.phase !== 'ready' || !personalText(review.language, review.text)) return
+      if (!preview && (view.voiceMode !== 'personal' || !view.personal.checked.includes(review.language))) return
+    } else if (view.voiceMode !== 'stock' || !stockVoice(review.language, review.voice)) return
+    const interim = !preview && state.drafts.get(review.questionId)!.interim
+    if (preview) player.unlock()
+    act(action)
     speaking.current = review
-    setSpeech('pending')
-    const ok = await peer.timeout(48_000).volatile.emitWithAck('speak', { ...review, interim }).catch(() => false)
+    setSpeech(preview ? 'checking' : 'pending')
+    const ok = await peer.timeout(preview ? 78_000 : 48_000).volatile.emitWithAck('speak', {
+      ...review, interim, ...(personal && { grant: view.personal?.grant, preview }),
+    }).catch(() => false)
     if (speaking.current !== review) return
     if (ok) {
       speaking.current = null
-      act({ type: 'sent', review })
+      if (preview) setSpeech(null)
+      else act({ type: 'sent', review })
     } else {
       act({ type: 'pause' })
-      setSpeech('failed')
+      setSpeech(personal ? 'personalFailed' : 'failed')
     }
   }
   useEffect(() => {
@@ -155,16 +170,14 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
       ack(!!review && peer.connected && sameBinding(review, ticket) && review.text === ticket.text)
     })
     peer.on('clip', (ticket, audio) => {
-      setSpeech(null)
+      if (!speaking.current) setSpeech(null)
       player.receive(peer, ticket, audio, setWaiting, () => setSpeech('failed'))
     })
     peer.on('stop', id => player.stop(id))
     peer.on('snapshot', view => {
       const speakers = generation < 0 && view.role === 'participant' ? loadSpeakers() : undefined
-      if (view.role === 'family') {
-        player.sync(view.room)
-        if (!view.live) player.stop()
-      }
+      player.sync(view.room)
+      if (!view.live || view.voiceMode === 'unavailable') player.stop()
       if (view.room.generation > generation) {
         generation = view.room.generation
         speaking.current = null
@@ -213,8 +226,26 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     }
   }
 
-  return { local, online, failed, busy, act, request, speak, speech, waiting, retry: () => {
+  async function changePersonal(event: PersonalAction, voice?: string) {
+    const grant = local?.view.personal?.grant
+    const peer = socket.current
+    if (!grant || !peer?.connected) return
+    act(voice ? { type: 'voice', voice } : { type: 'pause' })
+    if (event.action === 'revoke') {
+      // Revocation must not wait behind any other UI operation. Losing its
+      // acknowledgement closes the socket, which also drops the entire lease.
+      player.stop()
+      const ok = await peer.timeout(2000).emitWithAck('personal', { grant, ...event }).catch(() => false)
+      if (!ok && peer.connected) peer.disconnect()
+      return
+    }
+    await request(s => s.emitWithAck('personal', { grant, ...event }))
+  }
+
+  return { local, online, failed, busy, act, request, speak, speech, changePersonal, waiting, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }
 }
 export type Request = ReturnType<typeof useRoom>['request']
+export type ChangePersonal = ReturnType<typeof useRoom>['changePersonal']
+export type SpeechState = ReturnType<typeof useRoom>['speech']

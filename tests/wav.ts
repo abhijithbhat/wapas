@@ -20,6 +20,13 @@ export function wav(frames = 2) {
 
 export const success = () => Response.json({ request_id: null, audios: [wav(), wav()] })
 
+// An in-memory alternating test signal, never a person's recording.
+export function ownerFixture(seconds = 10) {
+  const file = Buffer.from(wav(22050 * seconds), 'base64')
+  for (let i = 44; i < file.length; i += 2) file.writeInt16LE(i % 4 ? 2048 : -2048, i)
+  return file
+}
+
 export function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>(done => { resolve = done })

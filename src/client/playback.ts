@@ -47,6 +47,7 @@ export class Playback {
     const job = this.#pending
     if (!job || (id && job.ticket.sendId !== id)) return
     this.#pending = null
+    new Uint8Array(job.pcm).fill(0)
     this.#receiver?.finish(job.ticket, false)
     if (this.#source) {
       this.#source.onended = null
@@ -85,16 +86,16 @@ export class Playback {
       }
       if (job !== this.#pending) return
       if (context.state !== 'running' || !peer.connected) throw new Error()
+      const allowed = await peer.timeout(4000).volatile.emitWithAck('play', ticket.sendId)
+      if (job !== this.#pending) return
+      if (!peer.connected || context.state !== 'running' ||
+          !this.#receiver?.finish(ticket, allowed === true)) throw new Error()
       const buffer = context.createBuffer(1, pcm.byteLength / 2, sampleRate)
       const data = new DataView(pcm)
       const channel = buffer.getChannelData(0)
       for (let i = 0; i < channel.length; i++) channel[i] = data.getInt16(i * 2, true) / 32768
       const source = context.createBufferSource()
       source.buffer = buffer
-      const allowed = await peer.timeout(4000).volatile.emitWithAck('play', ticket.sendId)
-      if (job !== this.#pending) return
-      if (!peer.connected || context.state !== 'running' ||
-          !this.#receiver?.finish(ticket, allowed === true)) throw new Error()
       source.connect(context.destination)
       source.onended = () => {
         if (job !== this.#pending) return

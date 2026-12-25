@@ -16,6 +16,8 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 03 adds optional stock speech.** With family playback consent and a short local operator grant, the participant can review the question, exact reply, language and speaker and select **Speak**. Both screens label the voice **Synthetic · Sarvam stock voice**. The Bulbul v4 Flash path has passed mocked checks in all three languages. Live audio quality and billing still need an owner-run check.
 
+**Stage 04 adds a private, optional [personal voice check](docs/PERSONAL.md).** It is disabled by default. Only the owner can enable it locally, consent to use their own recording, check each language and choose **Synthetic · Personal voice**. Every personal check and spoken personal reply sends the recording and displayed words to Sarvam. The flow has passed tests with stubs. Real intelligibility still needs an owner’s assessment in each language.
+
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
 | Language | Native label | Locale | Default voice | Alternative |
@@ -26,7 +28,7 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 Each person chooses their own display language. [Auto](src/detect.ts) checks the participant’s reply locally using native scripts and common words, including some Romanized Kannada and Malayalam. With mixed or ambiguous input such as “OK”, it uses the participant’s preferred language when there is no clear match. It preserves the exact wording.
 
-Choose a language manually to keep it through edits to that draft. Select **Auto** to check the words again. **Change voice** remembers your choice separately for each language in this browser. Editing the text, language or voice cancels pending speech. Only **Speak** requests audio.
+Choose a language manually to keep it through edits to that draft. Select **Auto** to check the words again. **Change voice** remembers your stock choice separately for each language in this browser. Editing the text, language or voice cancels pending speech. Only **Speak** sends a spoken reply to the family.
 
 ## Run locally
 
@@ -84,13 +86,14 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 | [React and TypeScript](src/client/main.tsx) | Separate participant and family views. Practice suggestions are fixed examples. Selecting one fills the editor and leaves sending to the participant. |
 | [Turn reducer](src/turn.ts) | Stores drafts by question ID. Each correction gets a new revision. Starting a new question advances the room generation and clears earlier approval. |
 | [Delivery guard](src/server/guard.ts) | Checks the question, revision, room generation and draft version. A unique send ID protects against duplicate delivery. Late work cannot silently replace a newer choice. |
-| [Sarvam gateway](src/server/gateway.ts) | Reserves the estimated cost before the [Bulbul adapter](src/server/bulbul.ts) contacts the fixed HTTPS endpoint. The [speech controller](src/server/speech.ts) rechecks the participant’s approval after synthesis and before family playback. |
+| [Sarvam gateway](src/server/gateway.ts) | Reserves the estimated cost before either the [Bulbul](src/server/bulbul.ts) or [inline clone](src/server/personal.ts) request. The [speech controller](src/server/speech.ts) rechecks approval after synthesis and before playback on the authorized device. |
 | [Node.js, Express and Socket.IO](src/server/index.ts) | One process serves the app and coordinates temporary rooms. Vite proxies the API and sockets during development. Express serves the compiled client in production. |
 
 ### Privacy and control
 
 - The family never receives a private draft. **Send text** stays available without Sarvam. Only **Speak** sends the approved words to Sarvam. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
-- Only the opted-in family tab receives audio. If autoplay is blocked, **Play** uses the same clip. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
+- Only the opted-in family tab receives spoken reply audio. If autoplay is blocked, **Play** uses the same clip. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
+- **Play private check** uses a fixed line and plays only for the owner. A separate [consent gate](src/server/consent.ts) binds the reference to one session. Revoke clears the local reference and stops playback. The owner controls the original file. Provider deletion is unverified.
 - The family invitation expires within five minutes and can be revoked before use. Share it privately. The first person to redeem it gets the family role.
 - A connection loss keeps drafts editable in the open tab. Reconnecting never sends them automatically. A full reload can restore the session but loses unsent drafts.
 - The browser saves only the selected public [stock speaker IDs](https://docs.sarvam.ai/api-reference/text-to-speech/convert.md) as voice preferences. These can persist across rooms on the same browser profile. If storage is blocked, choices last for the open room.
@@ -102,13 +105,14 @@ Local checks used Node.js 24.22.3 LTS and npm 11.5.1. Each column reports a sepa
 
 | Check | Stage 01 checkpoint | Current build |
 | --- | --- | --- |
-| `npm test` · Vitest | 19 passed | 91 passed |
+| `npm test` · Vitest | 19 passed | 111 passed |
 | `npm run typecheck` · strict TypeScript | Passed | Passed |
 | `npm run lint` · ESLint | Passed | Passed |
 | `npm run build` · client and server | Passed | Passed |
-| `npm run test:e2e` · Playwright | Added later | 15 passed in Chrome |
+| `npm run test:e2e` · Playwright | Added later | 28 passed in Chrome |
+| [Stage 04 WebKit checks](docs/STATUS.md) | Added later | 13 passed |
 
-The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and silent WAV fixtures. They cover Auto, all six speaker IDs, manual overrides, consent, blocked autoplay, cancellation, provider failure and immediate disable. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
+The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all six stock speakers, manual overrides, consent, private language checks, blocked autoplay, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
 
 The Playwright suite builds the app and starts a local production server on port 4173. The speech tests run their own loopback server with a test-only provider substitute. If neither Playwright Chromium nor Chrome on macOS is installed, run `npx playwright install chromium` once. To check Practice on a running development server, use `E2E_BASE_URL=http://localhost:3000 npm run test:e2e -- e2e/room.pw.ts`.
 
@@ -122,7 +126,6 @@ These are integration targets. Provider contracts, language coverage and output 
 | Prism | Classify the question to help choose reply controls. |
 | Sarvam 105B | Offer up to three short, editable suggestions. |
 | Mayura | Translate on request across all six language directions while preserving the original. |
-| Instant Voice Cloning | Explore an optional personal voice with explicit consent and an approved private recording. |
 
 The participant must approve the exact outgoing wording, including any translation. Both people must know when a voice is synthetic. AI must never send or speak on the participant’s behalf without their deliberate action.
 

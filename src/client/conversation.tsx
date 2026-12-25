@@ -2,10 +2,12 @@ import { useRef, useState } from 'react'
 import { at, maxQuestions, maxText, type Question, type Ticket } from '../room.ts'
 import { turn, type Turn, type Action } from '../turn.ts'
 import { languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
-import type { Reply } from '../protocol.ts'
+import type { PersonalView, Reply, VoiceMode } from '../protocol.ts'
+import { personalText } from '../personal.ts'
 import { copy, suggestions, type Words } from './copy.ts'
 import { LanguageChoice, Arrow } from './controls.tsx'
-import { rememberSpeaker, type Request } from './session.ts'
+import { rememberSpeaker, type ChangePersonal, type Request, type SpeechState } from './session.ts'
+import { PrivateCheck } from './personal.tsx'
 import type { Playback } from './playback.ts'
 
 type Props = {
@@ -17,15 +19,20 @@ type Props = {
   busy: boolean
   replies: readonly Reply[]
   live: boolean
-  speak: () => void
-  speech: 'pending' | 'failed' | null
+  speak: (preview?: boolean) => void
+  speech: SpeechState
+  personal: PersonalView | undefined
+  mode: VoiceMode
+  playCheck: (() => void) | null
+  changePersonal: ChangePersonal
   playing: boolean
 }
 
 function VoiceLabel({ language, voice, t }: { language: Language; voice: string; t: Words }) {
   const choice = stockVoice(language, voice)
   return <small className="voice">
-    <strong>{choice ? t.synthetic : t.voiceUnavailable}</strong> · <span lang={language}>{languageInfo(language).label}</span>
+    <strong>{choice ? t.synthetic : voice === 'personal' ? t.personalMode : t.voiceUnavailable}</strong>
+    {' · '}<span lang={language}>{languageInfo(language).label}</span>
     {choice && <> · <span lang="en">{choice.name}</span></>}
   </small>
 }
@@ -127,7 +134,8 @@ export function Family(props: Props & { player: Playback; waiting: Ticket | null
   </>
 }
 
-function Composer({ question, state, act, t, canSend, request, busy, live, speak, speech, playing }: Props & { question: Question }) {
+function Composer({ question, state, act, t, canSend, request, busy, live, speak, speech, playing,
+  mode, personal, playCheck, changePersonal }: Props & { question: Question }) {
   const draft = state.drafts.get(question.id)!
   // Keep the IME and language announcement stable while updating the recoverable draft.
   const [composing, setComposing] = useState<typeof draft | null>(null)
@@ -138,7 +146,11 @@ function Composer({ question, state, act, t, canSend, request, busy, live, speak
   const { label, voices } = languageInfo(language)
   const voice = stockVoice(language, preview.voice)
   const manual = languageSource === 'manual'
-  const pendingVoice = speech === 'pending'
+  const pendingVoice = speech === 'pending' || speech === 'checking'
+  const selected = live && mode === 'personal' && preview.voice === 'personal'
+  const checked = personal?.phase === 'ready' && personal.checked.includes(language)
+  const stock = voice && (!live || mode === 'stock')
+  const available = stock || (selected && checked && personalText(language, draft.text))
   const ready = canSend && !composing && !!draft.text.trim() && !pendingVoice
   const phrases = copy[language]
   const options = suggestions(question.text, language)
@@ -189,37 +201,45 @@ function Composer({ question, state, act, t, canSend, request, busy, live, speak
       <div className="row">
         <small className="selection" role="status" aria-atomic="true">
           {manual ? t.manualLanguage : t[languageSource]} · <span lang={language}>{label}</span>
-          {' · '}{voice ? <strong lang="en">{voice.name}</strong> : t.voiceUnavailable}
+          {' · '}{stock ? <strong lang="en">{voice.name}</strong> : selected ? t.personalMode : t.voiceUnavailable}
         </small>
         <button ref={voiceToggle} className="quiet" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
           {t.changeVoice}
         </button>
       </div>
       {choosing && <div className="voice-options" role="group" aria-label={t.changeVoice}>
+        <strong>{t.synthetic}</strong>
         <div className="choices">
           {voices.map(({ speaker, name }) => <button key={speaker} disabled={busy || !!composing} lang="en"
-            aria-pressed={preview.voice === speaker} className={preview.voice === speaker ? '' : 'outline'}
+            aria-pressed={!!stock && preview.voice === speaker} className={stock && preview.voice === speaker ? '' : 'outline'}
             onClick={() => {
               rememberSpeaker(language, speaker)
-              act({ type: 'voice', voice: speaker })
+              if (live && personal && mode !== 'stock') void changePersonal({ action: 'stock' }, speaker)
+              else act({ type: 'voice', voice: speaker })
               setChoosing(false)
               voiceToggle.current?.focus()
             }}>{name}</button>)}
         </div>
         <small>{t.saveVoice}</small>
       </div>}
-      {live && voice && <>
+      {live && stock && <>
         <small className="voice"><strong>{t.synthetic}</strong></small>
         <small>{draft.text.trim() && !speakable(draft.text) ? t.tooLong : t.voiceHelp}</small>
       </>}
-      {pendingVoice && <p role="status">{t.preparing}</p>}
+      {selected && <small>{!checked ? t.checkFirst : draft.text.trim() && !speakable(draft.text) ? t.tooLong
+        : draft.text.trim() && !available ? t.nativeOnly : t.personalHelp}</small>}
+      {live && <PrivateCheck t={t} personal={personal} mode={mode} change={changePersonal}
+        language={language} draftVersion={state.draftVersion} check={() => speak(true)} play={playCheck}
+        checking={speech === 'checking'} busy={!canSend || playing || !!composing || pendingVoice} />}
+      {speech === 'pending' && <p role="status">{t.preparing}</p>}
     </div>
     <div className="row">
       <button className="quiet" disabled={!draft.text || busy} onClick={() => act({ type: 'discard', questionId: question.id })}>
         {t.discard}
       </button>
       <button className={live ? 'secondary' : ''} disabled={!ready} onClick={send}>{t.send}<Arrow /></button>
-      {live && <button disabled={!ready || !voice || playing || !speakable(draft.text)} onClick={speak}>{t.speak}</button>}
+      {live && <button disabled={!ready || !available || playing || !speakable(draft.text)}
+        onClick={() => speak()}>{t.speak}</button>}
     </div>
     {pendingVoice && <button className="outline" onClick={() => act({ type: 'pause' })}>{t.cancelSpeech}</button>}
     {!live && <small>{t.privacy}</small>}

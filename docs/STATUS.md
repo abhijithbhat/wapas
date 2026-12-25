@@ -1,5 +1,43 @@
 # Wapas status
 
+## Stage 04 · Private personal voice
+
+**Implemented behind a server flag. Real speech quality is unverified.** Practice remains the default. The [owner guide](PERSONAL.md) covers private setup, the separate terminal grant, the three listening checks, a one-minute comparison and shutdown. Standard stock speech works independently.
+
+### Scope and safeguards
+
+- Checked Sarvam’s [overview](https://docs.sarvam.ai/api/api-guides-tutorials/voice-cloning/overview), [generation example](https://docs.sarvam.ai/api-reference/voice-cloning/clone), [consent requirements](https://docs.sarvam.ai/api/getting-started/commercial-licensing) and [pricing](https://www.sarvam.ai/api-pricing). The inline beta request uses only multipart `ref_audio`, `text` and `language_code`. The decoder reads `audio_b64`, validates WAV samples and rejects conflicting aliases or silence. No saved voice, public upload, client voice ID or replay endpoint was added.
+- One terminal grant per process can enable the personal option on the original paired participant socket. The participant separately consents to use of their own recording. The server loads an owner-private WAV from outside the project only after consent. Wapas checks permissions, size, actual PCM length, format, signal level and clipping and strips metadata. The operator must verify rights, speaker identity and recording quality.
+- Only the participant hears a fixed private check. Completed playback, a separate intelligibility confirmation for the language and a deliberate voice selection precede a personal reply. Only **Speak** sends that approved reply to the family. Both screens label the synthetic mode. Failed checks leave text available and require a fresh stock choice. A provider failure closes Live.
+- Both adapters share the five-minute grant, five-attempt and five-estimated-credit process limits. Private checks count. The server limits cloning to two starts per two seconds. Revocation clears the in-memory reference, invalidates pending sends and stops local audio. Disconnect, expiry, terminal disable and room closure also remove access. The original file remains owner-controlled. Requests already sent can cost credits and speech already heard cannot be withdrawn.
+
+### Observed checks
+
+| Command or check | Result |
+| --- | --- |
+| `npm test` | 111 passed across seven files. Includes file-system stubs, invalid references, exact multipart fields, rejected consent, cross-room and role violations, replay, stale results, mixed-language interruption, budget limits and cleanup. |
+| `npm run typecheck`, `npm run lint`, `npm run build`, `git diff --check` | Passed. The compiled client scan found no provider key name, subscription header, API host, private environment filename, clone route, file name, server flag or terminal confirmation words. |
+| `npm run test:e2e` | 28 Chrome scenarios passed with isolated browser contexts. The three checks followed by the identical Kannada line in stock and personal modes consumed five simulated attempts and returned both screens to Practice. |
+| Playwright WebKit · Stage 04 subset | All 13 scenarios passed. The original Chrome fallback prevented WebKit launch. The test configuration now selects WebKit explicitly when requested. |
+
+To repeat the WebKit subset with Playwright WebKit installed, run
+
+```sh
+WAPAS_TEST_BROWSER=webkit npm run test:e2e -- e2e/speech.pw.ts -g 'three language checks|Revoke stops active personal|owner approval|inaccessible clone|unclear check'
+```
+
+Chrome and WebKit covered all nine display-language pairs with 320-pixel views and 200% text, private checks, keyboard playback and matching family labels. Active revocation stopped the browser audio source and reload did not replay it. Rejection kept the draft available for a deliberate stock choice. A stubbed 403 closed Live and preserved **Send text**.
+
+| Output | Fixed check | Local evidence | Owner listening result |
+| --- | --- | --- | --- |
+| ಕನ್ನಡ · `kn-IN` | ಭಾನುವಾರ ಬನ್ನಿ. | Multipart code, native script, confirmation gate and labelled delivery passed. | Untested |
+| മലയാളം · `ml-IN` | ഞായറാഴ്ച വരൂ. | Multipart code, native script, confirmation gate and labelled delivery passed. | Untested |
+| English · `en-IN` | Come on Sunday. | Multipart code, script, confirmation gate and labelled delivery passed. | Untested |
+
+**Limits.** Generated PCM and stubbed requests verify control flow. No owner recording, private environment file or live provider call was used in these checks. Real endpoint access, pronunciation, resemblance, billing, provider retention or deletion, physical devices, Safari itself and assistive technology remain unverified. Script checks cannot detect every Romanized word. The six translation directions remain outside this stage.
+
+**Next manual check.** Follow the [owner-only comparison](PERSONAL.md#one-minute-comparison) after consent and the Indus checks. Listen to each language privately before enabling it. Stop if any word is unclear or the balance is uncertain.
+
 ## Stage 03 · Local stock speech · 25 December 2026 IST
 
 ### Two-person Practice walkthrough

@@ -158,12 +158,10 @@ export class Speech {
     const job = this.#job
     if (!job || job.recipient !== role || job.ticket.sendId !== id || !this.#valid(job)) return
     if (state === 'started' && job.phase === 'granted') {
-      const { sendId, text, language, voice, questionId } = job.ticket
-      const source = this.#room.guard.room.questions.find(q => q.id === questionId)!
       job.phase = 'playing'
       job.until = this.#now() + 30_000
       if (role === 'participant') return
-      this.#room.replies.push({ sendId, text, language, voice, source, interim: job.interim })
+      this.#room.replies.push(this.#room.guard.delivered(job.ticket, job.interim))
       job.ack(true)
     } else if (state === 'finished' && job.phase === 'playing' && role === 'participant' && this.personal) {
       const { sendId, language, draftVersion } = job.ticket

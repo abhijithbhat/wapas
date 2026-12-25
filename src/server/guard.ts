@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import {
   advance, current, maxText, newRoom, sameBinding, sameTicket,
-  type Binding, type Input, type Review, type Room, type Ticket,
+  type Binding, type HoldChange, type Input, type QuestionRef, type Review, type Room, type Ticket,
 } from '../room.ts'
+import type { Reply } from '../protocol.ts'
 
 export const roomLifetime = 20 * 60 * 1000
 
@@ -12,6 +13,8 @@ export class RoomGuard {
   #now: () => number
   #expires: number
   #version = -1
+  #holding: QuestionRef | null = null
+  #holdVersion = 0
   #key: Binding | null = null
   #send: { ticket: Ticket; phase: 'approved' | 'speaking' | 'dispatched' } | null = null
 
@@ -25,9 +28,39 @@ export class RoomGuard {
     return this.#room
   }
 
+  get holding() { return this.#holding }
+  get holdVersion() { return this.#holdVersion }
+
+  releaseHold() {
+    if (!this.#holding) return
+    this.#holding = null
+    this.#holdVersion++
+  }
+
+  // Changing a hold does not advance the conversation or invalidate a draft.
+  // A release can cross an interruption only for the exact same active hold.
+  changeHold(event: HoldChange) {
+    const room = this.room
+    const { questionId, revision } = event
+    if (room.closed || event.roomId !== room.roomId || event.version !== this.#holdVersion ||
+        event.generation > room.generation) return false
+    if (!event.active) {
+      if (this.#holding?.questionId !== questionId || this.#holding.revision !== revision) return false
+      this.releaseHold()
+      return true
+    }
+    if (room.input || this.#holding || event.generation !== room.generation ||
+        !room.questions.some(q => q.id === questionId && q.revision === revision)) return false
+    this.#holding = { questionId, revision }
+    this.#holdVersion++
+    return true
+  }
+
   #advance(next: Room) {
     if (next === this.#room) return
     this.#room = next
+    if (this.#holding && !next.questions.some(q =>
+      q.id === this.#holding?.questionId && q.revision === this.#holding.revision)) this.releaseHold()
     // A resumed participant may have reloaded. Old versions cannot cross a generation.
     this.#version = -1
     this.#key = null
@@ -35,8 +68,19 @@ export class RoomGuard {
   }
 
   change(event: Input | { type: 'closed' | 'interrupted' }) {
+    if (event.type === 'interrupted') this.releaseHold()
     const command = event.type === 'confirmed' ? { ...event, id: randomUUID() } : event
     this.#advance(advance(this.room, command))
+  }
+
+  // Called only when text is accepted or the family confirms playback started.
+  delivered(ticket: Ticket, interim: boolean): Reply {
+    const { sendId, text, language, voice } = ticket
+    const item = { sendId, text, language, ...(voice !== 'text' && { voice }) }
+    this.releaseHold()
+    if (ticket.kind === 'message') return { ...item, kind: 'message', messageId: ticket.messageId }
+    const source = this.#room.questions.find(q => q.id === ticket.questionId && q.revision === ticket.revision)!
+    return { ...item, kind: 'reply', source, interim }
   }
 
   // Only the participant can change the text-free work key. Reject out-of-order edits.

@@ -12,6 +12,7 @@ function setup() {
   const base = initialTurn(guard.room, 'en-IN')
   const edited = turn(base, { type: 'edit', text: 'Sunday works.' })
   const review = turn(edited, { type: 'approve' }).approval!
+  if (review.kind === 'message') throw new Error('Expected a question-bound reply')
   const receiver = new Receiver(guard.room)
   return { guard, review, receiver, expire: () => { time = Number.MAX_SAFE_INTEGER } }
 }
@@ -133,4 +134,54 @@ test('a retry, double tap or reconnect cannot replay a consumed send ID', () => 
   const reconnected = new Receiver(guard.room)
   expect(reconnected.queue(ticket)).toBe(true)
   expect(reconnected.finish(ticket, guard.play(ticket))).toBe(false)
+})
+
+test('holding never changes approval and releases only the matching instance, even during input', () => {
+  const { guard, review, expire } = setup()
+  const target = { questionId: review.questionId, revision: review.revision }
+  const hold = { ...at(guard.room), ...target, version: 0, active: true }
+  expect(guard.track(review)).toBe(true)
+  expect(guard.changeHold(hold)).toBe(true)
+  expect(guard.approve(review)).toBeTruthy()
+  expect(guard.changeHold(hold)).toBe(false)
+  guard.change({ ...at(guard.room), type: 'inputStarted' })
+  expect(guard.holding).toEqual(target)
+  const release = { ...hold, version: 1, active: false }
+  expect(guard.changeHold(release)).toBe(true)
+  expect(guard.changeHold({ ...hold, ...at(guard.room), version: 2 })).toBe(false)
+  guard.change({ ...at(guard.room), type: 'inputCancelled' })
+  expect(guard.changeHold({ ...hold, version: 2 })).toBe(false)
+  expect(guard.changeHold({ ...hold, ...at(guard.room), version: 2 })).toBe(true)
+  expect(guard.changeHold(release)).toBe(false)
+  expect(guard.holding).toEqual(target)
+  expire()
+  expect(guard.room.closed).toBe(true)
+  expect(guard.holding).toBeNull()
+  expect(guard.changeHold({ ...hold, ...at(guard.room), version: guard.holdVersion })).toBe(false)
+})
+
+test('message playback is scoped by room, ID, approval and generation, including local interruption', () => {
+  const { guard, review, receiver } = setup()
+  const message = {
+    ...at(guard.room), kind: 'message', messageId: 'm_' + 'f'.repeat(32),
+    draftVersion: review.draftVersion, language: review.language, voice: review.voice, text: review.text,
+  } as const
+  expect(guard.track({ ...message, roomId: 'foreign' })).toBe(false)
+  expect(guard.track(message)).toBe(true)
+  expect(guard.approve(review)).toBeNull()
+  const ticket = guard.approve(message)!
+  guard.speak(ticket.sendId)
+  const switched = { ...ticket, kind: 'message', messageId: 'm_' + 'b'.repeat(32) } as const
+  if (ticket.kind !== 'message') throw new Error('Expected independent message')
+  expect(guard.dispatch({ ...ticket, messageId: switched.messageId })).toBe(false)
+  expect(guard.dispatch(ticket)).toBe(true)
+  expect(receiver.queue(ticket)).toBe(true)
+  expect(receiver.queue(ticket)).toBe(false)
+  expect(receiver.finish({ ...ticket, messageId: switched.messageId }, true)).toBe(false)
+  receiver.startInput()
+  expect(receiver.finish(ticket, true)).toBe(false)
+  guard.change({ ...at(guard.room), type: 'inputStarted' })
+  expect(guard.play(ticket)).toBe(false)
+  receiver.sync(guard.room)
+  expect(receiver.queue(ticket)).toBe(false)
 })

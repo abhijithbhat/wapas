@@ -3,7 +3,7 @@ import { io, type Socket } from 'socket.io-client'
 import { languages, stockVoice, type Language } from '../languages.ts'
 import type { Access, ClientEvents, PersonalAction, ServerEvents, Snapshot } from '../protocol.ts'
 import { personalLine, personalText } from '../personal.ts'
-import { sameBinding, type Review, type Ticket } from '../room.ts'
+import { at, draftId, sameBinding, type QuestionRef, type Review, type Ticket } from '../room.ts'
 import { binding, initialTurn, turn, type Action, type Turn } from '../turn.ts'
 import type { Playback } from './playback.ts'
 
@@ -12,6 +12,12 @@ type Local = { view: Snapshot; state: Turn }
 type End = 'expired' | 'ended' | 'left'
 type Launch = { invite: string | null; access: Access | null; locale: Language }
 const storageKey = 'wapas.tab'
+
+export function newMessageId() {
+  // getRandomValues is also available in text-only LAN Practice.
+  return 'm_' + Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('')
+}
 
 // The only persistent preference is a public, catalog-validated stock ID per language.
 const speakerKey = (language: Language) => 'wapas.stock.' + language
@@ -79,13 +85,43 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   const [failed, setFailed] = useState(false)
   const [speech, setSpeech] = useState<'pending' | 'checking' | 'failed' | 'personalFailed' | null>(null)
   const [waiting, setWaiting] = useState<Ticket | null>(null)
+  const [holdBusy, setHoldBusy] = useState(false)
   const speaking = useRef<Review | null>(null)
   const socket = useRef<Connection | null>(null)
   const pending = useRef(false)
   const language = useRef(locale)
   const end = useRef(onEnd)
 
+  async function changeHold(target: QuestionRef, active: boolean) {
+    const peer = socket.current
+    const view = local?.view
+    if (!peer?.connected || !online || !view?.paired || view.role !== 'participant' || holdBusy) return
+    setHoldBusy(true)
+    setFailed(false)
+    try {
+      const ok = await peer.timeout(3000).emitWithAck('hold', {
+        ...at(view.room), questionId: target.questionId, revision: target.revision,
+        active, version: view.holdVersion,
+      })
+      if (!ok) setFailed(true)
+    } catch {
+      // A lost acknowledgement must not leave the family waiting indefinitely.
+      // Disconnect clears both the signal and any unconfirmed delivery.
+      if (peer.connected) {
+        peer.disconnect()
+        if (navigator.onLine) peer.connect()
+      }
+      setFailed(true)
+    } finally { setHoldBusy(false) }
+  }
+
   function act(action: Action) {
+    const hold = local?.view.holding
+    if (hold && (action.type === 'openMessage' ||
+        (action.type === 'discard' && action.questionId === hold.questionId) ||
+        (action.type === 'reselect' && action.questionId !== hold.questionId))) {
+      void changeHold(hold, false)
+    }
     if (speaking.current && action.type !== 'approve') {
       player.stop()
       const peer = socket.current
@@ -111,7 +147,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
       if (view.personal?.phase !== 'ready' || !personalText(review.language, review.text)) return
       if (!preview && (view.voiceMode !== 'personal' || !view.personal.checked.includes(review.language))) return
     } else if (view.voiceMode !== 'stock' || !stockVoice(review.language, review.voice)) return
-    const interim = !preview && state.drafts.get(review.questionId)!.interim
+    const interim = !preview && state.drafts.get(draftId(review))!.interim
     if (preview) player.unlock()
     act(action)
     speaking.current = review
@@ -185,10 +221,16 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
       }
       setOnline(true)
       setLocal(prev => {
-        if (prev && (prev.view.room.roomId !== view.room.roomId ||
+        if (prev && (prev.view.room.roomId !== view.room.roomId || view.holdVersion < prev.view.holdVersion ||
             view.room.generation < prev.view.room.generation)) return prev
-        const state = prev ? turn(prev.state, { type: 'room', room: view.room })
+        let state = prev ? turn(prev.state, { type: 'room', room: view.room })
           : initialTurn(view.room, language.current, speakers)
+        const id = state.message?.id
+        const sent = id && view.replies.find(r => r.kind === 'message' && r.messageId === id)
+        if (sent && sent.kind === 'message') {
+          state = turn(state, { type: 'receipt', messageId: sent.messageId, text: sent.text,
+            language: sent.language, replacement: newMessageId() })
+        }
         return { state, view }
       })
     })
@@ -242,7 +284,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     await request(s => s.emitWithAck('personal', { grant, ...event }))
   }
 
-  return { local, online, failed, busy, act, request, speak, speech, changePersonal, waiting, retry: () => {
+  return { local, online, failed, busy, act, request, speak, speech, changePersonal, waiting, changeHold, holdBusy, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }
 }

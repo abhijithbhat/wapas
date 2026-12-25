@@ -1,5 +1,46 @@
 # Wapas status
 
+## Stage 05A · Hold my turn and independent messages
+
+**Implemented locally.** Practice uses the existing room and text delivery path. No new service, dependency or spending is required. All speech checks used stubs and generated audio. No live requests, credentials or personal recordings were used.
+
+### What changed
+
+- **Hold my turn** shares a status on the selected question. The family sees the original question and a neutral indication that a reply is being prepared. Typing and microphone controls remain available. **Give me a moment** remains an editable interim reply that requires a separate send.
+- Only the connected participant can change a hold. The server checks the room, question, revision and hold version. New holds also require the current room generation. New input pauses sending and keeps the original hold visible. The participant can release that same hold while input is in progress. Delivery, release, discard, switching away, correction of the held question, disconnection, closure and expiry clear it. A reconnect never restores a hold.
+- **I want to say something** opens one private, blank message with a separate ID. An unfinished reply keeps its wording, language and voice. **Cancel message** returns to it if uninterrupted. After incoming input the participant deliberately chooses **Continue my message** or a reply. A delivered **New message** leaves every pending question open.
+- Messages reuse Auto, manual language selection, voice checks, consent, revocation and explicit **Send text** or **Speak**. Text commits on server acceptance. Spoken history updates when family playback starts. Independent IDs can be delivered once. Confirmed history reconciles a lost acknowledgement while preserving later edits. Audio is never replayed on reconnect.
+
+### Observed checks
+
+| Check | Evidence |
+| --- | --- |
+| `npm test` | 135 tests passed in eight files. Includes room and role validation, malformed payloads, stale holds, correction, expiry, missed acknowledgements, late approvals, message identity and single-use playback. |
+| `npm run test:e2e` | All 54 Chrome scenarios passed, including 11 new two-context scenarios. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e` | All 54 Playwright WebKit scenarios passed. |
+| `npm run typecheck`, `npm run lint`, `npm run build`, `git diff --check` | Passed locally. |
+
+Both engines covered all nine display-language pairs at 320 CSS pixels and 200% text, with touch and keyboard input. Initial Chrome checks exposed a timing issue in the keyboard test and a silent personal-voice fixture. The test now waits for the participant’s history to update and uses a non-silent synthetic sample. A shortened diagnostic run timed out during a locale switch. Both complete suites passed with the repository’s standard timeout.
+
+The [two-context tests](../e2e/initiative.pw.ts) use separate participant and family sessions. Both the Kannada Sunday / English Monday sequence and an unrelated Malayalam book-storage / English shelf question keep the first reply attached to its source. The tests inspect socket traffic for private draft and suggestion text. They also exercise release, discard, switching, offline recovery, a first question during independent composition, delayed synthesis, duplicate Speak, blocked playback, reload and revocation before Play.
+
+| Language | Local coverage |
+| --- | --- |
+| ಕನ್ನಡ · `kn-IN` | Hold, release, private drafts, standalone text, Auto, manual language and mocked Chaitra speech. |
+| മലയാളം · `ml-IN` | Hold, release, private drafts, standalone text, Auto, manual language and mocked Anagha speech. |
+| English · `en-IN` | Hold, release, private drafts, standalone text, Auto, manual language, mocked Dev speech and private voice revocation. |
+
+### Next manual check in Practice
+
+1. Run `npm run dev` and open [localhost](http://localhost:3000). Select **Create room** and **Copy link**. Open the link in a private window, then select **Join as family**. Leave the operator controls alone.
+2. On the family screen select **New question**, choose ಕನ್ನಡ, type “ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?” and select **Send question**.
+3. On the participant screen draft “ಭಾನುವಾರ ಬೆಳಿಗ್ಗೆ” and tap **Hold my turn**. Check that the family sees the status on Sunday, with no draft. Ask “Actually, should I come on Monday instead?” in English. Verify the status stays on Sunday and both family input options remain usable.
+4. On Sunday choose **Continue reply**, edit to “ಭಾನುವಾರ ಬಾ, ಮಗಳೇ.”, check Kannada and select **Send text**. Verify the hold clears and Sunday has the reply.
+5. Choose **I want to say something**, type “How was your interview today?”, check English and select **Send text**. Verify **New message** appears separately and Monday is still pending.
+6. Draft a Monday reply. Open a separate message, type “നമുക്ക് തോട്ടത്തിൽ പോകാം.” and choose **Cancel message**. Verify the original draft returns unchanged. Repeat the interruption with your own unrelated questions.
+
+**Limitations.** Drafts survive interruptions and temporary disconnection in the open tab. A full reload loses unsent work. Physical phones, Safari on iOS, native keyboards, assistive technology announcements, native-speaker review, real speech quality, live consent flows and provider billing remain unverified. Translation in all six directions is outside this stage. Stage 06 has not started.
+
 ## Stage 05 · Spoken family questions
 
 **Implemented locally. Live recognition remains unverified.** The [family question guide](QUESTIONS.md) covers free Practice and the optional owner check. No live requests, owner recordings or credentials were used for verification.

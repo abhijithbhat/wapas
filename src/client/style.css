@@ -200,6 +200,16 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
 .choices button { flex: 1 1 auto; font-size: 1.04rem; }
 .held, .pair blockquote { padding: .8rem 1rem; background: #edf5ef; border-radius: .85rem; }
 .pair blockquote { margin-top: .7rem; }
+.pair.message { border-inline-start: .3rem solid var(--green); }
+.pair.message h3 { color: var(--green); font-size: 1rem; }
+.holding { background: #fff4df; border-color: #d5b379; }
+.holding p { color: #664212; font-weight: 600; }
+.turn-control { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.turn-control.holding { padding: .8rem 1rem; border-radius: .9rem; }
+.turn-control p { flex: 1 1 13rem; min-width: 0; }
+.turn-control p:empty { display: none; }
+.turn-control button, .initiate, .compose button { min-height: 48px; }
+.turn-control button[aria-pressed="true"] { border-color: #986122; color: #664212; }
 .stack:empty { display: none; }
 @media (max-width: 760px) {
   header { padding: 1rem; gap: .7rem; }

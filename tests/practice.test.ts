@@ -122,14 +122,14 @@ test('only participant sends, stale and duplicate events fail, reconnect keeps t
   expect(await participant.emitWithAck('send', send)).toBe(false)
   const delivered = await sent
   expect(delivered.replies).toHaveLength(1)
-  expect(delivered.replies[0]?.source.text).toBe('ಚಹಾ ಬೇಕಾ?')
+  expect(delivered.replies[0]).toMatchObject({ kind: 'reply', source: { text: 'ಚಹಾ ಬೇಕಾ?' } })
   expect(delivered.replies[0]?.text).toBe(send.text)
   const corrected = snapshot(family)
   await family.emitWithAck('input', {
     ...at(question), type: 'corrected', id: send.questionId, revision: 1, text: 'Coffee?', language: 'en-IN',
   })
   const after = await corrected
-  expect(after.replies[0]?.source.text).toBe('ಚಹಾ ಬೇಕಾ?')
+  expect(after.replies[0]).toMatchObject({ kind: 'reply', source: { text: 'ಚಹಾ ಬೇಕಾ?' } })
   expect(after.room.questions[0]?.text).toBe('Coffee?')
   const away = snapshot(family)
   participant.disconnect()
@@ -256,7 +256,7 @@ test('operator selects one paired room, participant approves and only family get
   expect(await result).toBe(true)
   const reply = (await published).replies[0]!
   expect(reply.text).toBe(review.text)
-  expect(reply.source.id === review.questionId).toBe(true)
+  expect(reply.kind === 'reply' && reply.source.id === review.questionId).toBe(true)
   expect(reply.voice).toBe(review.voice)
   expect('audio' in reply).toBe(false)
   family.emit('playback', ticket.sendId, 'finished')
@@ -645,4 +645,96 @@ test('the fifth valid response survives exhaustion and removes the upload permis
   expect((await upload({ 'X-Attempt': '6' })).status).toBe(403)
   expect(send).toHaveBeenCalledTimes(5)
   expect(family.connected).toBe(true)
+})
+
+test('only the participant can hold a pending revision, with no text, replay or reconnect restoration', async ctx => {
+  const send = vi.fn<typeof fetch>()
+  const { participant, family, room, review, connect, access } = await paired(ctx, send)
+  const target = { questionId: review.questionId, revision: 1 }
+  const hold = { ...at(room), ...target, active: true, version: 0 }
+  expect(await family.emitWithAck('hold', hold)).toBe(false)
+  for (const patch of [
+    { roomId: review.questionId }, { questionId: room.roomId }, { revision: 2 },
+    { generation: 0 }, { version: 1 }, { text: 'draft' }, { draftVersion: 8 },
+  ]) expect(await participant.emitWithAck('hold', { ...hold, ...patch })).toBe(false)
+  const held = snapshot(family)
+  expect(await participant.emitWithAck('hold', hold)).toBe(true)
+  const view = await held
+  expect(view.holding).toEqual(target)
+  expect(view.room).toEqual(room)
+  expect(view.replies).toEqual([])
+  const released = snapshot(family)
+  expect(await participant.emitWithAck('hold', { ...hold, active: false, version: 1 })).toBe(true)
+  expect((await released).holding).toBeNull()
+  expect(await participant.emitWithAck('hold', hold)).toBe(false)
+  const again = snapshot(family)
+  expect(await participant.emitWithAck('hold', { ...hold, version: 2 })).toBe(true)
+  expect((await again).holding).toEqual(target)
+  const dropped = snapshot(family)
+  participant.disconnect()
+  expect((await dropped).holding).toBeNull()
+  const resumed = connect(access.session)
+  const fresh = await snapshot(resumed)
+  expect(fresh.holding).toBeNull()
+  expect(await resumed.emitWithAck('hold', { ...hold, version: fresh.holdVersion })).toBe(false)
+  const next = snapshot(resumed)
+  const current = { ...hold, ...at(fresh.room), version: fresh.holdVersion }
+  expect(await resumed.emitWithAck('hold', current)).toBe(true)
+  expect((await next).holding).toEqual(target)
+  const corrected = snapshot(resumed)
+  expect(await family.emitWithAck('input', {
+    ...at(fresh.room), type: 'corrected', id: target.questionId, revision: 1,
+    text: 'ಏಳು ಗಂಟೆಗೆ ಬರಲಾ?', language: 'kn-IN',
+  })).toBe(true)
+  const changed = await corrected
+  expect(changed.holding).toBeNull()
+  expect(await resumed.emitWithAck('hold', { ...current, ...at(changed.room), version: changed.holdVersion })).toBe(false)
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('independent IDs are single use across reconnects and cannot be combined with question fields', async ctx => {
+  const send = vi.fn<typeof fetch>()
+  const { family, participant, member, room, connect, review } = await paired(ctx, send)
+  const message = {
+    ...at(room), kind: 'message', messageId: 'm_' + '1'.repeat(32),
+    draftVersion: 1, text: 'Where are the library books?', language: 'en-IN',
+  } as const
+  expect(await family.emitWithAck('send', message)).toBe(false)
+  const hybrid = { ...message, questionId: review.questionId, revision: 1 }
+  // Exercise the wire validator with an impossible typed target.
+  expect(await participant.emitWithAck('send', hybrid as never)).toBe(false)
+  expect(await participant.emitWithAck('send', { ...message, interim: true })).toBe(false)
+  expect(await participant.emitWithAck('send', { ...message, messageId: review.questionId })).toBe(false)
+  expect(await participant.emitWithAck('send', { ...message, roomId: review.questionId })).toBe(false)
+  const sent = snapshot(family)
+  expect(await participant.emitWithAck('send', message)).toBe(true)
+  const after = await sent
+  expect(after.replies).toEqual([{
+    kind: 'message', messageId: message.messageId, sendId: expect.any(String),
+    text: message.text, language: message.language,
+  }])
+  expect(after.room).toEqual(room)
+  expect(await participant.emitWithAck('send', { ...message, draftVersion: 2 })).toBe(false)
+  const offline = snapshot(participant)
+  family.disconnect()
+  await offline
+  const resumed = connect(member.session)
+  const fresh = await snapshot(resumed)
+  expect(fresh.replies).toEqual(after.replies)
+  expect(await participant.emitWithAck('send', { ...message, ...at(fresh.room), draftVersion: 3 })).toBe(false)
+  const reply = {
+    ...at(fresh.room), questionId: review.questionId, revision: 1,
+    draftVersion: 4, text: review.text, language: review.language,
+  }
+  const held = snapshot(resumed)
+  const hold = { ...at(fresh.room), questionId: review.questionId, revision: 1, active: true, version: 0 }
+  expect(await participant.emitWithAck('hold', hold)).toBe(true)
+  expect((await held).holding).toBeTruthy()
+  const done = snapshot(resumed)
+  expect(await participant.emitWithAck('send', reply)).toBe(true)
+  const final = await done
+  expect(final.replies[1]).toMatchObject({ kind: 'reply', source: room.questions[0] })
+  expect(final.holding).toBeNull()
+  expect(await participant.emitWithAck('hold', { ...hold, version: final.holdVersion })).toBe(false)
+  expect(send).not.toHaveBeenCalled()
 })

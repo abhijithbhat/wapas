@@ -39,13 +39,14 @@ export function VoiceBar({ t, personal, mode, change, busy }: Controls) {
   </section>
 }
 
-export function PrivateCheck({ t, personal, mode, change, busy, language, draftVersion, check, play, checking }: Controls & {
+export function PrivateCheck({ t, personal, selected, change, busy, language, draftVersion, check, play, checking }: Omit<Controls, 'mode'> & {
+  selected: boolean
   language: Language; draftVersion: number; check: () => void; play: (() => void) | null; checking: boolean
 }) {
   if (personal?.phase !== 'ready') return null
   const heard = personal.heard
   const checked = personal.checked.includes(language)
-  if (checked && mode === 'personal') return null
+  if (checked && selected) return null
   return <div className="voice-options stack">
     <strong>{t.personalMode} · <span lang={language}>{languageInfo(language).label}</span></strong>
     {checked ? <button className="secondary" disabled={busy}

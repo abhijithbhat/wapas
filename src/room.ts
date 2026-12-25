@@ -60,10 +60,22 @@ export function advance(room: Room, event: RoomEvent): Room {
   }
 }
 
+export type QuestionRef = Readonly<{ questionId: string; revision: number }>
+export type HoldChange = Stamp & QuestionRef & Readonly<{ version: number; active: boolean }>
+
+// Separate namespaces keep a new message out of the question list, including
+// when the first question arrives while the message is being composed.
+export const messageIdPattern = /^m_[0-9a-f]{32}$/
+export type Target =
+  | (QuestionRef & { kind?: never; messageId?: never })
+  | { kind: 'message'; messageId: string; questionId?: never; revision?: never }
+
+export function draftId(target: Target) {
+  return target.kind === 'message' ? target.messageId : target.questionId
+}
+
 // No private text in a work key. The server owns the room clock and question IDs.
-export type Binding = Stamp & Readonly<{
-  questionId: string
-  revision: number
+export type Binding = Stamp & Readonly<Target> & Readonly<{
   draftVersion: number
   language: Language
   voice: string
@@ -74,11 +86,13 @@ export type Ticket = Review & Readonly<{ sendId: string }>
 export function current(room: Room, key: Binding): boolean {
   return !room.closed && !room.input && room.roomId === key.roomId &&
     room.generation === key.generation &&
-    room.questions.some(q => q.id === key.questionId && q.revision === key.revision)
+    (key.kind === 'message' ? messageIdPattern.test(key.messageId)
+      : room.questions.some(q => q.id === key.questionId && q.revision === key.revision))
 }
 
 export function sameBinding(a: Binding, b: Binding): boolean {
   return a.roomId === b.roomId && a.generation === b.generation &&
+    a.kind === b.kind && a.messageId === b.messageId &&
     a.questionId === b.questionId && a.revision === b.revision &&
     a.draftVersion === b.draftVersion && a.language === b.language && a.voice === b.voice
 }

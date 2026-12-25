@@ -1,10 +1,10 @@
-import type { Input, Question, Review, Room, Ticket } from './room.ts'
+import type { HoldChange, Input, Question, QuestionRef, Review, Room, Target, Ticket } from './room.ts'
 import type { Language } from './languages.ts'
 
 export type Role = 'participant' | 'family'
 export type Access = { session: string; expiresAt: number }
 export type Invite = { token: string; expiresAt: number }
-export type TextSend = Omit<Review, 'voice'> & { interim?: boolean }
+export type TextSend = Omit<Review, 'voice'> & Target & { interim?: boolean }
 export type VoiceMode = 'stock' | 'personal' | 'unavailable'
 export type PersonalView = {
   grant: string
@@ -18,9 +18,10 @@ export type PersonalAction =
   | { action: 'accept'; sendId: string }
   | { action: 'select'; language: Language }
 export type SpeakRequest = Review & { interim: boolean; preview?: boolean | undefined; grant?: string | undefined }
-export type Reply = Pick<Review, 'language' | 'text'> & {
-  sendId: string; source: Question; interim: boolean; voice?: string
-}
+export type Reply = Pick<Review, 'language' | 'text'> & { sendId: string; voice?: string } & (
+  | { kind: 'reply'; source: Question; interim: boolean }
+  | { kind: 'message'; messageId: string }
+)
 export type Snapshot = {
   room: Room
   role: Role
@@ -28,6 +29,8 @@ export type Snapshot = {
   joined: boolean
   invite: Invite | null
   replies: readonly Reply[]
+  holding: QuestionRef | null
+  holdVersion: number
   live: boolean
   // Only the paired family tab gets this transient upload permission.
   recognition?: string
@@ -39,6 +42,7 @@ export type Snapshot = {
 export type Command = 'invite' | 'revoke' | 'end' | 'leave'
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
+  hold: (event: HoldChange, reply: Ack) => void
   input: (event: Input, reply: Ack) => void
   send: (review: TextSend, reply: Ack) => void
   personal: (event: PersonalAction & { grant: string }, reply: Ack) => void

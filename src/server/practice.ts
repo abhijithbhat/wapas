@@ -6,7 +6,7 @@ import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
 import { languages } from '../languages.ts'
 import type { ClientEvents, Invite, Reply, Role, ServerEvents } from '../protocol.ts'
-import { maxText } from '../room.ts'
+import { maxText, messageIdPattern, type Target } from '../room.ts'
 import { maxQuestionBytes } from '../question-audio.ts'
 import { RoomGuard, roomLifetime } from './guard.ts'
 import type { Gateway } from './gateway.ts'
@@ -22,11 +22,17 @@ const input = z.discriminatedUnion('type', [
   z.strictObject({ ...stamp, type: z.literal('confirmed'), text, language }),
   z.strictObject({ ...stamp, type: z.literal('corrected'), id: z.uuid(), revision, text, language }),
 ])
-const send = z.strictObject({
-  ...stamp, questionId: z.uuid(), revision, draftVersion: z.int().nonnegative(), language, text,
-  interim: z.boolean().default(false),
+const question = { questionId: z.uuid(), revision }
+const hold = z.strictObject({ ...stamp, ...question, version: z.int().nonnegative(), active: z.boolean() })
+const common = { ...stamp, draftVersion: z.int().nonnegative(), language, text }
+const answer = z.strictObject({ ...common, ...question, interim: z.boolean().default(false) })
+const message = z.strictObject({
+  ...common, kind: z.literal('message'), messageId: z.string().regex(messageIdPattern),
+  interim: z.literal(false).default(false),
 })
-const speak = send.extend({ voice: z.string().max(48), preview: z.boolean().optional(), grant: z.uuid().optional() })
+const voice = { voice: z.string().max(48), preview: z.boolean().optional(), grant: z.uuid().optional() }
+const send = z.union([answer, message])
+const speak = z.union([answer.extend(voice), message.extend(voice)])
 const personal = z.discriminatedUnion('action', [
   z.strictObject({ grant: z.uuid(), action: z.literal('consent'), ownVoice: z.literal(true) }),
   z.strictObject({ grant: z.uuid(), action: z.enum(['revoke', 'stock']) }),
@@ -57,6 +63,7 @@ function publish(c: Conversation) {
   const owner = c.speech?.personal
   const shared = {
     room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.replies,
+    holding: c.guard.holding, holdVersion: c.guard.holdVersion,
     live: !!c.speech?.live, playing: !!c.speech?.playing,
     voiceMode: owner?.mode ?? 'stock' as const,
   }
@@ -290,19 +297,28 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       ack(guard.room !== before)
       update(c)
     })
-    const canAnswer = (review: { questionId: string; revision: number }) =>
+    const canAnswer = (review: Target) =>
       role === 'participant' && c.family?.socket?.connected && c.replies.length < 64 &&
-      !c.replies.some(r => !r.interim && r.source.id === review.questionId && r.source.revision === review.revision)
+      !c.replies.some(r => r.kind === 'message'
+        ? r.messageId === review.messageId
+        : !r.interim && r.source.id === review.questionId && r.source.revision === review.revision)
+    socket.on('hold', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const event = hold.safeParse(raw)
+      if (role !== 'participant' || !event.success || !c.family?.socket?.connected ||
+          (event.data.active && !canAnswer(event.data)) || !guard.changeHold(event.data)) return ack(false)
+      publish(c)
+      ack(true)
+    })
     socket.on('send', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const parsed = send.safeParse(raw)
       if (!parsed.success || !canAnswer(parsed.data)) return ack(false)
       const { interim, ...review } = parsed.data
       const ticket = guard.sendText({ ...review, voice: 'text' })
-      const source = ticket && guard.room.questions.find(q => q.id === ticket.questionId)
-      if (!ticket || !source) return ack(false)
+      if (!ticket) return ack(false)
       c.speech?.cancel()
-      c.replies.push({ source, sendId: ticket.sendId, text: ticket.text, language: ticket.language, interim })
+      c.replies.push(guard.delivered(ticket, interim))
       ack(true)
       update(c)
     })

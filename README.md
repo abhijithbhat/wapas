@@ -20,6 +20,8 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 05 adds [spoken questions](docs/QUESTIONS.md).** The family member can hold to talk or tap to start and stop. Opening **Ask by voice** pauses any unsent reply. After recording up to 15 seconds, review the clip. Practice keeps it on the device and offers labelled example text. A separate local owner grant enables **Transcribe** with Saaras v4. Check the editable words before **Send question**. You can always cancel or type. Real recognition quality remains unverified.
 
+**Stage 05A lets the participant lead.** Tap **Hold my turn** to show which question you’re still answering. Your words stay private, and your family member can keep asking questions. **Release my turn** clears the signal and keeps your draft. **I want to say something** opens a blank message even before the first question. Check the exact words, language and voice before **Send text** or, when authorized, **Speak**. **Cancel message** returns to an uninterrupted reply. After an interruption, choose the draft to continue.
+
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
 | Language | Native label | Locale | Default voice | Alternative |
@@ -59,9 +61,10 @@ Use two browser windows. In the current build, select **Create room**, then **Co
 | Turn | What to do | What to check |
 | --- | --- | --- |
 | 1 · Family | Select **New question**, type “ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?” (Dad, shall I come on Sunday?) and select **Send question**. | The Kannada question appears on both screens. |
-| 2 · Participant | Leave **Reply language** on **Auto** and draft “വാ.” (Come.) | The editor shows Malayalam and the selected voice. The family screen shows no draft. |
-| 3 · Family | Select **New question** and ask “Actually, should I come on Monday instead?” | Sending pauses as soon as input starts. The draft stays under Sunday. |
+| 2 · Participant | Leave **Reply language** on **Auto**, draft “വാ.” (Come.) and tap **Hold my turn**. | The editor shows Malayalam and the selected voice. The family sees a status on the Sunday question. The draft stays private. |
+| 3 · Family | Select **New question** and ask “Actually, should I come on Monday instead?” | Sending pauses as soon as input starts. The hold and the draft stay with Sunday. |
 | 4 · Participant | Choose **Continue reply**, edit to “ഞായറാഴ്ച വാ.” (Come on Sunday.) and select **Send text**. | The family sees the reply beside Sunday. Monday stays pending. |
+| 5 · Participant | Choose **I want to say something**, type “How was your interview today?” and select **Send text**. | The family sees a separate **New message**. Monday is still pending. |
 
 The English explanations above are reading aids. The app does not translate messages yet. Try the same interruption with two questions of your own.
 
@@ -86,8 +89,8 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 | Layer | Responsibility |
 | --- | --- |
 | [React and TypeScript](src/client/main.tsx) | Separate participant and family views. Practice suggestions are fixed examples. Selecting one fills the editor and leaves sending to the participant. |
-| [Turn reducer](src/turn.ts) | Stores drafts by question ID. Each correction gets a new revision. Starting a new question advances the room generation and clears earlier approval. |
-| [Delivery guard](src/server/guard.ts) | Checks the question, revision, room generation and draft version. A unique send ID protects against duplicate delivery. Late work cannot silently replace a newer choice. |
+| [Turn reducer](src/turn.ts) | Keeps a separate draft for each question and an independent message with its own ID. Each correction gets a new revision. Starting a new question advances the room generation and clears earlier approval. |
+| [Delivery guard](src/server/guard.ts) | Checks the room generation, draft version and either the question revision or independent message ID. Each hold has a version, and each approved delivery has a unique send ID. Late work cannot silently replace a newer choice. |
 | [Sarvam gateway](src/server/gateway.ts) | Shares the allowance among [Saaras](src/server/saaras.ts), [Bulbul](src/server/bulbul.ts) and [inline cloning](src/server/personal.ts). The [speech controller](src/server/speech.ts) checks the active turn before returning a transcript and before releasing speech. |
 | [Node.js, Express and Socket.IO](src/server/index.ts) | One process serves the app and coordinates temporary rooms. Vite proxies the API and sockets during development. Express serves the compiled client in production. |
 
@@ -108,12 +111,12 @@ Local checks used Node.js 24.22.3 LTS and npm 11.5.1. Each column reports a sepa
 
 | Check | Stage 01 checkpoint | Current build |
 | --- | --- | --- |
-| `npm test` · Vitest | 19 passed | 128 passed |
+| `npm test` · Vitest | 19 passed | 135 passed |
 | `npm run typecheck` · strict TypeScript | Passed | Passed |
 | `npm run lint` · ESLint | Passed | Passed |
 | `npm run build` · client and server | Passed | Passed |
-| `npm run test:e2e` · Playwright | Added later | 43 passed in Chrome |
-| [Stage 05 WebKit checks](docs/STATUS.md) | Added later | 43 passed |
+| `npm run test:e2e` · Playwright | Added later | 54 passed in Chrome |
+| [Stage 05A WebKit checks](docs/STATUS.md) | Added later | 54 passed |
 
 The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all six stock speakers, manual overrides, consent, private language checks, blocked autoplay, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
 

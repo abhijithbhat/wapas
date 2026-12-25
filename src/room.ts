@@ -43,11 +43,11 @@ export function advance(room: Room, event: RoomEvent): Room {
     case 'interrupted':
       return next
     case 'inputStarted':
-      return room.input || questions.length >= maxQuestions ? room : { ...next, input: true }
+      return room.input ? room : { ...next, input: true }
     case 'inputCancelled':
       return room.input ? next : room
     case 'confirmed': {
-      if (!room.input || questions.some(q => q.id === event.id)) return room
+      if (!room.input || questions.length >= maxQuestions || questions.some(q => q.id === event.id)) return room
       const question = { id: event.id, revision: 1, text: event.text, language: event.language }
       return { ...next, questions: [...questions, question] }
     }

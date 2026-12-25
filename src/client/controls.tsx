@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
+import { languages, type Language } from '../languages.ts'
+import type { Invite } from '../protocol.ts'
+import type { Words } from './copy.ts'
+
+export function LanguageChoice({ label, value, change }: {
+  label: string; value: Language; change: (language: Language) => void
+}) {
+  return <label className="picker">
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+    </svg>
+    <select aria-label={label} value={value} lang={value} onChange={event => change(event.target.value as Language)}>
+      {languages.map(l => <option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}
+    </select>
+  </label>
+}
+
+export function Arrow() {
+  return <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 12h16m-7-7 7 7-7 7"/>
+  </svg>
+}
+
+export function InvitePanel({ invite, t, available, change }: {
+  invite: Invite | null; t: Words; available: boolean; change: (command: 'invite' | 'revoke') => void
+}) {
+  const [status, setStatus] = useState<'copied' | 'manual' | null>(null)
+  const [now, setNow] = useState(Date.now)
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.ceil(((invite?.expiresAt ?? 0) - now) / 1000)
+  if (!invite || seconds <= 0) return <section className="center panel">
+    <h1>{t.noLink}</h1>
+    <button disabled={!available} onClick={() => change('invite')}>{t.renew}</button>
+  </section>
+
+  const link = location.origin + '/#family=' + invite.token
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setStatus('copied')
+    } catch {
+      field.current?.select()
+      setStatus('manual')
+    }
+  }
+  return <section className="panel center invite">
+    <h1>{t.share}</h1>
+    <p>{loopback ? t.local : t.scan}</p>
+    <QRCodeSVG className="qr" value={link} level="M" marginSize={4} size={200}
+      fgColor="#123c34" title={t.qr} role="img" aria-label={t.qr} />
+    <small>{t.remaining} <b>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</b></small>
+    <div className="share">
+      <input ref={field} type="text" autoComplete="off" spellCheck={false} readOnly
+        value={link} aria-label={t.link} onFocus={e => e.target.select()} />
+      <button onClick={copyLink} disabled={!available}>{t.copy}</button>
+    </div>
+    {status && <small role="status">{t[status]}</small>}
+    <div className="row links">
+      <a href={link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{t.open} ↗</a>
+      <button className="quiet" disabled={!available} onClick={() => change('revoke')}>{t.revoke}</button>
+    </div>
+  </section>
+}

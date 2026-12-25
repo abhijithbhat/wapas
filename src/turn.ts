@@ -1,7 +1,7 @@
 import type { Language } from './languages.ts'
-import { at, maxText, sameBinding, type Binding, type Review, type Room } from './room.ts'
+import { at, maxText, sameBinding, type Binding, type Question, type Review, type Room } from './room.ts'
 
-type Draft = Readonly<{ text: string; language: Language; voice: string }>
+type Draft = Readonly<{ text: string; language: Language; voice: string; source: Question | null; interim: boolean }>
 
 export type Turn = Readonly<{
   room: Room
@@ -15,8 +15,11 @@ export type Turn = Readonly<{
 
 export type Action =
   | { type: 'room'; room: Room }
-  | { type: 'select'; questionId: string; text: string }
+  | { type: 'select'; questionId: string; text: string; interim?: boolean }
   | { type: 'edit'; text: string }
+  | { type: 'discard'; questionId: string }
+  | { type: 'sent'; review: Review }
+  | { type: 'pause' }
   | { type: 'reselect'; questionId: string }
   | { type: 'locale' | 'language'; language: Language }
   | { type: 'voice'; voice: string }
@@ -24,7 +27,7 @@ export type Action =
   | { type: 'approve' }
 
 function blank(language: Language): Draft {
-  return { text: '', language, voice: 'stock-1' }
+  return { text: '', language, voice: 'stock-1', source: null, interim: false }
 }
 
 export function initialTurn(room: Room, locale: Language): Turn {
@@ -60,6 +63,15 @@ export function turn(state: Turn, action: Action): Turn {
       ? { ...state, suggestions: action.options.slice(0, 3) } : state
   }
   const next = { ...state, draftVersion: state.draftVersion + 1, approval: null, suggestions: [] }
+  if (action.type === 'pause') return next
+  if (action.type === 'sent') {
+    const key = binding(state)
+    if (!key || !sameBinding(key, action.review) ||
+        state.drafts.get(key.questionId)?.text !== action.review.text) return state
+    const drafts = new Map(state.drafts)
+    drafts.set(key.questionId, blank(key.language))
+    return { ...next, drafts, selected: null }
+  }
   if (action.type === 'room') {
     const { room } = action
     if (room.roomId !== state.room.roomId || room.generation <= state.room.generation) return state
@@ -86,9 +98,15 @@ export function turn(state: Turn, action: Action): Turn {
   const drafts = new Map(state.drafts)
   if ('text' in action && action.text.length > maxText) return state
   switch (action.type) {
+    case 'discard':
+      drafts.set(id, blank(draft.language))
+      return { ...next, drafts }
     case 'select':
     case 'edit':
-      drafts.set(id, { ...draft, text: action.text })
+      drafts.set(id, {
+        ...draft, text: action.text, source: state.room.questions.find(q => q.id === id) ?? null,
+        interim: action.type === 'select' && !!action.interim,
+      })
       break
     case 'language':
       drafts.set(id, { ...draft, language: action.language })

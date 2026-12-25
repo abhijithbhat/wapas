@@ -165,3 +165,34 @@ test('all nine interface pairs select independently using native labels', () => 
     expect(participant.drafts.get('sun')?.language).toBe(a.code)
   }
 })
+
+test('discard affects only the chosen draft, and a late send acknowledgement cannot erase an edit', () => {
+  const first = approved()
+  const paused = turn(first, { type: 'room', room: ask(sunday, 'mon', monday) })
+  const second = turn(paused, { type: 'select', questionId: 'mon', text: 'Maybe Monday.' })
+  const discarded = turn(second, { type: 'discard', questionId: 'mon' })
+  expect(discarded.drafts.get('mon')?.text).toBe('')
+  expect(discarded.drafts.get('sun')?.text).toBe('വാ, മോളേ.')
+  const back = turn(discarded, { type: 'reselect', questionId: 'sun' })
+  const changed = turn(back, { type: 'edit', text: 'ഞായറാഴ്ച വാ.' })
+  expect(turn(changed, { type: 'sent', review: back.approval! })).toBe(changed)
+  const sent = turn(back, { type: 'sent', review: back.approval! })
+  expect(sent.approval).toBeNull()
+  expect(sent.drafts.get('sun')?.text).toBe('')
+})
+
+test('a quick phrase is an editable local draft and a correction preserves its original source', () => {
+  const state = turn(initialTurn(sunday, 'en-IN'), {
+    type: 'select', questionId: 'sun', text: 'Please repeat', interim: true,
+  })
+  expect(state.approval).toBeNull()
+  expect(state.drafts.get('sun')?.interim).toBe(true)
+  const edit = turn(state, { type: 'edit', text: 'Later.' })
+  expect(edit.drafts.get('sun')?.interim).toBe(false)
+  const room = advance(sunday, {
+    ...at(sunday), type: 'corrected', id: 'sun', revision: 1, text: 'Friday?', language: 'en-IN',
+  })
+  const paused = turn(edit, { type: 'room', room })
+  expect(paused.selected).toBeNull()
+  expect(paused.drafts.get('sun')?.source).toEqual(sunday.questions[0])
+})

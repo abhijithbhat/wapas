@@ -28,6 +28,8 @@ export class RoomGuard {
   #advance(next: Room) {
     if (next === this.#room) return
     this.#room = next
+    // A resumed participant may have reloaded. Old versions cannot cross a generation.
+    this.#version = -1
     this.#key = null
     this.#send = null
   }
@@ -51,6 +53,16 @@ export class RoomGuard {
         !review.text.trim() || review.text.length > maxText || this.#send) return null
     const ticket = Object.freeze({ ...review, sendId: randomUUID() })
     this.#send = { ticket, phase: 'approved' }
+    return ticket
+  }
+
+  // Text is committed synchronously on the explicit send. There is no voice job or playback.
+  sendText(review: Review): Ticket | null {
+    if (!this.track(review)) return null
+    const ticket = this.approve(review)
+    if (!ticket || !current(this.room, ticket)) return null
+    this.#key = null
+    this.#send = null
     return ticket
   }
 

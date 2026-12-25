@@ -7,8 +7,9 @@
     "node": "^24.11.0"
   },
   "scripts": {
-    "dev": "node --watch src/server/index.ts --dev",
+    "dev": "node src/server/index.ts --dev",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "build": "npm run typecheck && vite build src/client --outDir ../../dist/client --emptyOutDir && tsc -p tsconfig.server.json",
@@ -16,6 +17,7 @@
   },
   "dependencies": {
     "express": "^5.2.1",
+    "qrcode.react": "^4.2.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "socket.io": "^4.8.3",
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.61.1",
     "@types/express": "^5.0.6",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.15",

@@ -1,226 +1,142 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { io, type Socket } from 'socket.io-client'
-import { languages, type Language } from '../languages.ts'
-import type { ClientEvents, ServerEvents } from '../protocol.ts'
-import { Receiver } from '../receiver.ts'
-import { at, maxQuestions, maxText, sameBinding, type Question, type Room, type Ticket } from '../room.ts'
-import { binding, initialTurn, turn, type Action, type Turn } from '../turn.ts'
+import type { Language } from '../languages.ts'
+import type { Access, Command } from '../protocol.ts'
 import { copy } from './copy.ts'
+import { Arrow, InvitePanel, LanguageChoice } from './controls.tsx'
+import { Family, Participant } from './conversation.tsx'
+import { enter, launch, remember, useRoom } from './session.ts'
 import './style.css'
 
-const roomId = location.hash.slice(1) || undefined
-const socket: Socket<ServerEvents, ClientEvents> = io({
-  auth: { roomId }, autoConnect: false, reconnection: false,
-})
+type Exit = 'expired' | 'ended' | 'left'
 
-function LanguageChoice({ label, value, change }: {
-  label: string; value: Language; change: (language: Language) => void
-}) {
-  return <select aria-label={label} value={value} onChange={event => change(event.target.value as Language)}>
-    {languages.map(l => <option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}
-  </select>
+function Room({ access, locale, end }: { access: Access; locale: Language; end: (reason: Exit) => void }) {
+  const { local, online, busy, act, failed, request, retry } = useRoom(access, locale, end)
+  const [confirm, setConfirm] = useState(false)
+  const t = copy[locale]
+  function command(action: Command) {
+    void request(s => s.emitWithAck('command', action))
+  }
+  const family = local?.view.role === 'family'
+  const leave = family ? t.leave : t.end
+  const linked = !!local?.view.paired && online
+  const props = local && {
+    t, state: local.state, act, request, busy, replies: local.view.replies, canSend: linked && !busy,
+  }
+  return <main className="room stack">
+    {!online ? <div className="row notice" role="status">
+      {local ? t.reconnect : t.connecting}<button className="quiet" onClick={retry}>{t.retry}</button>
+    </div> : local?.view.joined && !linked && <p className="notice" role="status">{t.disconnected}</p>}
+    {failed && <p className="notice" role="alert">{t.failed}</p>}
+    {local && props && <>
+      <div className="row room-bar">
+        {linked && <span className="presence" role="status">{t.paired}</span>}
+        {!confirm && <button className="quiet" onClick={() => setConfirm(true)}>{leave}</button>}
+      </div>
+      {confirm && <section className="panel stack" role="alert">
+        <p>{t.confirmEnd}</p>
+        <div className="row">
+          <button className="secondary" onClick={() => setConfirm(false)}>{t.cancel}</button>
+          <button className="end" disabled={!online || busy} onClick={() => command(family ? 'leave' : 'end')}>{leave}</button>
+        </div>
+      </section>}
+      {family ? <Family {...props} /> : local.view.joined
+        ? <Participant {...props} />
+        : <InvitePanel key={local.view.invite?.expiresAt} invite={local.view.invite} t={t}
+            available={online && !busy} change={command} />}
+    </>}
+  </main>
 }
 
 function App() {
-  const [state, setState] = useState<Turn | null>(null)
-  const [paired, setPaired] = useState(false)
-  const [offline, setOffline] = useState(false)
-  const [ticket, setTicket] = useState<Ticket | null>(null)
-  const [requested, setRequested] = useState('')
-  const [replies, setReplies] = useState(new Map<string, Ticket>())
-  const receiver = useRef<Receiver | null>(null)
-
+  const [page, setPage] = useState(launch)
+  const [working, setWorking] = useState(false)
+  const [message, setMessage] = useState<Exit | 'invalid' | 'unavailable' | null>(null)
+  const { locale, access, invite } = page
+  const t = copy[locale]
+  const joining = invite !== null
+  useEffect(() => { document.documentElement.lang = locale }, [locale])
   useEffect(() => {
-    function sync(room: Room, connected: boolean) {
-      if (!receiver.current) receiver.current = new Receiver(room)
-      receiver.current.sync(room)
-      setPaired(connected)
-      setState(prev => prev ? turn(prev, { type: 'room', room }) : initialTurn(room, 'en-IN'))
-      if (room.closed) {
-        setReplies(new Map())
-        setTicket(null)
-      }
+    function readLink() {
+      if (location.hash.startsWith('#family=')) location.reload()
     }
-    function delivery(packet: Ticket) {
-      if (!receiver.current?.queue(packet)) return
-      socket.emit('play', packet, allowed => {
-        // This is the last local check before displaying the silent stand-in for playback.
-        if (receiver.current?.finish(packet, allowed)) {
-          setReplies(prev => new Map(prev).set(packet.questionId, packet))
-        }
-      })
-    }
-    function unavailable() {
-      receiver.current?.startInput()
-      setOffline(true)
-      setPaired(false)
-      setTicket(null)
-    }
-    socket.on('room', sync).on('delivery', delivery)
-      .on('disconnect', unavailable).on('connect_error', unavailable).connect()
-    return () => { socket.removeAllListeners().disconnect() }
+    window.addEventListener('hashchange', readLink)
+    return () => window.removeEventListener('hashchange', readLink)
   }, [])
 
-  const locale = state?.locale ?? 'en-IN'
-  const t = copy[locale]
-  useEffect(() => { document.documentElement.lang = locale }, [locale])
-
-  function act(action: Action) {
-    if (!state) return
-    const next = turn(state, action)
-    if (state === next) return
-    // A server interruption queued before this tap wins over the old render.
-    setState(current => current === state ? next : current)
-    setTicket(null)
-    const key = binding(next)
-    if (!roomId && paired && key && (state.approval || next.approval)) {
-      socket.emit('track', key)
-      if (next.approval) socket.emit('approve', next.approval, setTicket)
+  async function start() {
+    if (working) return
+    setWorking(true)
+    const grant = await enter(invite)
+    setWorking(false)
+    if (typeof grant === 'string') {
+      if (grant === 'invalid') setPage(p => ({ ...p, invite: null }))
+      setMessage(grant)
+    } else {
+      remember(grant, locale)
+      setPage(p => ({ ...p, access: grant, invite: null }))
+      setMessage(null)
     }
   }
 
-  const approved = state?.approval
-  const ready = approved && ticket && sameBinding(approved, ticket) && approved.text === ticket.text
-  const familyLink = state && !paired && !offline && <a className="button" href={'#' + state.room.roomId}
-    target="_blank" rel="noopener noreferrer">{t.open} <span aria-hidden="true">↗</span></a>
-  function speak() {
-    if (!ready || requested === ticket.sendId || !socket.connected) return
-    setRequested(ticket.sendId)
-    socket.emit('speak', ticket.sendId, dispatched => {
-      if (!dispatched) setTicket(current => current === ticket ? null : current)
-    })
+  function end(reason: Exit) {
+    remember(null, locale)
+    setPage({ access: null, invite: null, locale })
+    setMessage(reason)
   }
 
   return <>
     <header>
-      <div className="brand">
-        <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <div className="brand" lang="en">
+        <svg width="38" height="38" viewBox="0 0 36 36" aria-hidden="true">
           <path fill="currentColor" d="M3 15C3 7 9 2 18 2s15 5 15 14-6 15-15 15c-2 0-4-.2-6-1l-8 4 1.6-9A17 17 0 0 1 3 15Z"/>
           <path d="m10 13 4 9 4-8 4 8 4-9" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
         Wapas
       </div>
-      <LanguageChoice label={t.locale} value={locale} change={language => act({ type: 'locale', language })} />
+      <span className="mode">{t.practice} · {t.textOnly}</span>
+      <LanguageChoice label={t.locale} value={locale} change={language => setPage(p => ({ ...p, locale: language }))} />
     </header>
-    <main>
-      <div className="mode" role="status">{offline ? t.unavailable : t.practice}</div>
-      {!state || state.room.closed ? <h1>{state?.room.closed ? t.closed : offline ? t.unavailable : t.connecting}</h1>
-        : roomId ? <Family state={state} replies={replies} offline={offline}
-            pause={() => receiver.current?.startInput()} />
-        : !state.room.questions.length ? <div className="intro">
-            <Bubbles />
-            <h1>{paired ? t.wait : t.start}</h1>
-            <p>{paired ? t.private : t.help}</p>
-            {familyLink}
-          </div>
-        : <>
-          <h1>{t.replies}</h1>
-          <p role="status">{state.room.input ? t.paused : state.selected ? t.private : t.choose}</p>
-          {familyLink}
-          {state.room.questions.toReversed().map(q => {
-            const draft = state.drafts.get(q.id)!
-            const selected = state.selected === q.id
-            return <article key={q.id}>
-              <h2 lang={q.language}>{q.text}</h2>
-              {selected ? <>
-                <textarea aria-label={t.draft} placeholder={t.draft} lang={draft.language}
-                  value={draft.text} maxLength={maxText} onChange={e => act({ type: 'edit', text: e.target.value })} />
-                <div className="row">
-                  <LanguageChoice label={t.language} value={draft.language}
-                    change={language => act({ type: 'language', language })} />
-                  <small>{t.voice}</small>
-                </div>
-                {/* Keep these targets separate. A repeat tap on Approve must never hit Speak. */}
-                <button className="review" disabled={!paired || !draft.text.trim() || !!approved}
-                  onClick={() => act({ type: 'approve' })}>
-                  <span aria-hidden={!!ready}>{t.approve}</span>
-                  <span aria-hidden={!ready}>{t.approved}</span>
-                </button>
-                <button disabled={!paired || !ready || requested === ticket.sendId} onClick={speak}>
-                  {ready && requested === ticket.sendId ? t.requested : t.speak}
-                </button>
-              </> : <>
-                {draft.text && <>
-                  <blockquote lang={draft.language}>{draft.text}</blockquote>
-                  <small><span lang={draft.language}>{languages.find(l => l.code === draft.language)?.label}</span>
-                    {' · '}{t.voice}</small>
-                </>}
-                <button className="secondary" disabled={state.room.input}
-                  onClick={() => act(paired
-                    ? { type: 'reselect', questionId: q.id }
-                    : { type: 'select', questionId: q.id, text: draft.text })}>
-                  {paired && draft.text.trim() ? t.reselect : t.answer}
-                </button>
-              </>}
-            </article>
-          })}
-        </>}
-    </main>
-  </>
-}
-
-function Family({ state, replies, offline, pause }: {
-  state: Turn; replies: ReadonlyMap<string, Ticket>; offline: boolean; pause: () => void
-}) {
-  const { room, locale } = state
-  const t = copy[locale]
-  const [text, setText] = useState('')
-  const [editing, setEditing] = useState<Question>()
-  const full = room.questions.length >= maxQuestions
-  const empty = !room.questions.length
-  function begin(question?: Question) {
-    pause()
-    setEditing(question)
-    setText(question?.text ?? '')
-    socket.emit('input', { ...at(room), type: 'inputStarted' })
-  }
-  function confirm() {
-    const data = { ...at(room), text, language: locale }
-    socket.emit('input', editing
-      ? { ...data, type: 'corrected', id: editing.id, revision: editing.revision }
-      : { ...data, type: 'confirmed' })
-  }
-  return <>
-    <div className={empty && !room.input ? 'intro' : ''}>
-      {empty && !room.input && <Bubbles />}
-      <h1>{empty ? t.ask : t.family}</h1>
-      {room.input ? <article>
-        <textarea aria-label={t.ask} placeholder={t.ask} autoFocus maxLength={maxText}
-          value={text} onChange={e => setText(e.target.value)} />
-        <div className="row">
-          <button disabled={offline || !text.trim()} onClick={confirm}>{t.confirm}</button>
-          <button className="secondary" disabled={offline}
-            onClick={() => socket.emit('input', { ...at(room), type: 'inputCancelled' })}>{t.cancel}</button>
+    {access ? <Room access={access} end={end} locale={locale} />
+      : message && message !== 'unavailable' ? <main className="room">
+        <section className="center panel">
+          <h1 role="status">{message === 'ended' ? t.closed : t[message]}</h1>
+          <button onClick={() => setMessage(null)}>{t.home}</button>
+        </section>
+      </main>
+      : <main className="hero">
+        <div className="welcome">
+          {joining ? <h1>{t.joinTitle}</h1> : <h1>{t.title} <em>{t.emphasis}</em></h1>}
+          <p>{joining ? t.joinHelp : t.intro}</p>
+          <button className="start" onClick={start} disabled={working}>
+            {working ? t.connecting : joining ? t.join : t.create} <Arrow />
+          </button>
+          {message && <p className="notice" role="alert">{t.unavailable}</p>}
+          {!joining && <small>{t.temporary}</small>}
         </div>
-      </article> : <>
-        <p>{full ? t.full : t.hint}</p>
-        <button disabled={offline || full} onClick={() => begin()}>{t.next}</button>
-      </>}
-    </div>
-    <div aria-live="polite">
-      {room.questions.toReversed().map(q => {
-        const reply = replies.get(q.id)
-        return <article key={q.id}>
-          <h2 lang={q.language}>{q.text}</h2>
-          {reply && reply.revision === q.revision ? <>
-            <blockquote lang={reply.language}>{reply.text}</blockquote>
-            <small>{t.voice}</small>
-          </> : <button disabled={offline || full || room.input} className="secondary"
-            onClick={() => begin(q)}>{t.correct}</button>}
-        </article>
-      })}
-    </div>
+        <Example />
+      </main>}
   </>
 }
 
-function Bubbles() {
-  return <svg className="bubbles" viewBox="0 0 180 116" fill="none" aria-hidden="true">
-    <path d="M68 79c-6 0-11-1-16-3l-21 9 5-20c-6-6-9-13-9-21C27 24 45 9 70 9s44 15 44 35-21 35-46 35Z" fill="#ffd29c"/>
-    <path d="M112 101c7 0 13-1 18-3l21 10-5-20c6-6 9-13 9-21 0-20-19-36-44-36S66 47 66 67s20 34 46 34Z" fill="#126253" stroke="#faf9f5" strokeWidth="5"/>
-    <path d="M96 67h.5m14 0h.5m14 0h.5" stroke="white" strokeWidth="7" strokeLinecap="round"/>
-    <path d="m139 19 5-9m5 16 10-5M18 60l-8 4" stroke="#b16a37" strokeWidth="3.5" strokeLinecap="round"/>
-  </svg>
+function Example() {
+  return <div className="example" aria-hidden="true">
+    <svg className="art" viewBox="0 0 440 440">
+      <circle cx="220" cy="220" r="196" fill="#e6eee1" />
+      <circle cx="220" cy="220" r="162" fill="none" stroke="#d7e4d2" strokeWidth="1.3"/>
+      <path d="M60 130C90 52 236 53 294 74c46 16 26 52 1 38-29-16 23-59 76-57M346 303c-17 60-123 104-191 65-42-24-6-55 9-34 22 31-38 58-88 43"
+        fill="none" stroke="#387764" strokeWidth="2" strokeLinecap="round" strokeDasharray="5 8"/>
+      <g transform="translate(338 43) rotate(-13)">
+        <path d="m0 7 75-7-45 51-5-29Z" fill="#f2af64"/>
+        <path d="m25 22 50-22-43 28-2 23Z" fill="#a14e28"/>
+        <path d="m32 28 43-28-21 47Z" fill="#f7be7b"/>
+      </g>
+      <path d="M85 346c-5-16-28-11-24 5 2 11 28 26 28 26s20-20 19-31c-2-17-22-13-23 0Z" fill="#df7755"/>
+      <path d="M41 296v26m-13-13h26m320-149v20m-10-10h20" stroke="#d39439" strokeWidth="4" strokeLinecap="round"/>
+    </svg>
+    <div className="bubble ask" lang="kn-IN">ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?</div>
+    <div className="bubble reply" lang="ml-IN">ഞായറാഴ്ച വാ.</div>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

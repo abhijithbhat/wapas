@@ -1,5 +1,38 @@
 # Wapas status
 
+## Stage 02 · Two-person text Practice · 25 December 2026 IST
+
+Start with the [local run instructions](../README.md#run-locally). **Create room** opens a participant session. Share the family-only link with **Copy link**, the plain link or the QR code generated in the browser. The other person deliberately chooses **Join as family**. Both screens have their own display language. The participant chooses the outgoing language separately.
+
+The participant can edit a local suggestion, type, discard or change questions. Only **Send text** submits a reply. Sending an unedited repeat or wait phrase keeps the question pending for a later answer. Corrections preserve the original wording beside any previously sent reply. The Stage 01 simulated Speak interface has been removed from Practice.
+
+### Invitation and room lifetime
+
+- Invitations use a random 32-byte credential in a URL fragment. The app removes the fragment from the address bar. Opening the page alone does not redeem it. An unused link can be revoked and expires within five minutes. The first successful exchange gets the family role.
+- Each tab uses its own session credential for reconnects. A reload can recover the role and confirmed exchange from the temporary room. Private drafts live in the page, survive a connection interruption and are lost on a full reload.
+- The server holds up to 32 rooms, 32 questions and 64 text replies per room. The 20-minute limit includes time spent waiting for the second person. Either **End room** or **Leave room** closes the room for both people, invalidates both sessions and clears the conversation. Closing a tab or disconnecting alone does not immediately close the room.
+
+### Observed checks
+
+| Check | Result |
+| --- | --- |
+| `npm ci --offline --no-audit --no-fund` | Clean install from the lockfile and local cache on Node v24.22.3 LTS and npm 11.5.1. |
+| `npm test` | 23 Vitest tests passed across three files. Two simultaneous redemptions yielded one success. Revocation, controlled-clock expiry, role restrictions, revision checks, discard, late acknowledgements, duplicate sends and session invalidation passed. |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Passed for the strict TypeScript project, browser tests and compiled app. |
+| `npm run test:e2e` | Four Playwright scenarios passed against the built Express server in Chrome. The exchange used separate contexts. Another test checked that new tabs on one device do not inherit roles. |
+| `E2E_BASE_URL=http://localhost:3000 npm run test:e2e` | The same four scenarios passed through the development proxy for the API and sockets. |
+| Language and input | Tested all nine display-language pairs. A Kannada Sunday question, private Malayalam draft and English Monday interruption kept the reply with Sunday and Monday pending. Enter during simulated IME composition did not submit either editor. A different question was corrected before and after a reply. |
+| Disconnection | The initial offline test exposed delayed detection of a lost connection. The client now pauses sending on the browser offline event. A three-second server ping interval and five-second timeout handle half-open connections. In repeated checks, the draft remained editable offline, reappeared after reconnect and required a deliberate send. |
+| Layout | Fixed an overflowing Malayalam invitation link. Rechecked landing, invitation and conversation views in all three languages at 320 CSS pixels with 200% text in Chrome. |
+
+### Still untested and next manual check
+
+No physical phones, real camera scan, system clipboard write, native keyboard IMEs, screen readers, native-speaker review or mobile network handoff were tested. Copy link was checked with a clipboard substitute. The local HTTP setup is for synthetic examples on a trusted network. No live provider, translation direction, speech or audio was exercised.
+
+**Next manual check.** On two phones on the same trusted Wi-Fi, use the LAN instructions in the README. Scan the QR, ask “ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?”, draft “വാ.” and interrupt with “Actually, should I come on Monday instead?” Return to Sunday, edit to “ഞായറാഴ്ച വാ.” and send. Verify that only Sunday has the reply, then end the room and try the original invitation again.
+
+Earlier entries describe the behaviour at the time of each stage.
+
 ## Stage 01 · Local Practice · 25 December 2026 IST
 
 The project runs on Node 24 LTS. From a fresh checkout, use `npm ci`, then `npm run dev` and open [Wapas locally](http://127.0.0.1:3000). For the compiled version use `npm run build`, then `npm start`. Both modes use the same loopback address. Stop one before starting the other.

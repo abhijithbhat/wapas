@@ -2,6 +2,8 @@ import type { Review } from '../room.ts'
 import { convert, requestBody } from './bulbul.ts'
 import { personalText } from '../personal.ts'
 import { clone, type Reference } from './personal.ts'
+import type { Language } from '../languages.ts'
+import { questionFile, transcribe } from './saaras.ts'
 
 export const liveLifetime = 5 * 60_000
 const maxCalls = 5
@@ -61,16 +63,30 @@ export class Gateway {
     this.#pending?.abort()
   }
 
+  async recognize(roomId: string, wav: Buffer, language: Language, cancelled: AbortSignal) {
+    const file = questionFile(wav, language)
+    if (!file) return null
+    // At most 15 seconds. Reserve a full credit per attempt, including cancellations.
+    return this.#run(roomId, cancelled, file.size, 1, (key, signal) =>
+      transcribe(this.#send, key, file, language, signal))
+  }
+
   async speak(review: Review, cancelled: AbortSignal, reference?: Reference): Promise<ArrayBuffer | null> {
-    const grant = this.#grant
-    if (!grant || !this.live(review.roomId) || this.depleted || this.#pending ||
-        cancelled.aborted) return null
     const body = reference ? null : requestBody(review)
     if (reference ? review.voice !== 'personal' || !personalText(review.language, review.text) : !body) return null
     // Count UTF-8 bytes as characters and round each attempt up to a whole credit.
     const bytes = Buffer.byteLength(review.text)
     const reserve = Math.ceil(bytes * creditsPerThousand / 1000)
-    if (!(reserve > 0 && this.#reserved + reserve <= creditCeiling)) return null
+    return this.#run(review.roomId, cancelled, bytes, reserve, (key, signal) => reference
+      ? clone(this.#send, key, review, reference, signal)
+      : convert(this.#send, key, body!, signal), !!reference)
+  }
+
+  async #run<T>(roomId: string, cancelled: AbortSignal, bytes: number, reserve: number,
+    run: (key: string, signal: AbortSignal) => Promise<T>, reference = false): Promise<T | null> {
+    const grant = this.#grant
+    if (!grant || !this.live(roomId) || this.depleted || this.#pending || cancelled.aborted ||
+        !(reserve > 0 && this.#reserved + reserve <= creditCeiling)) return null
     if (reference) {
       const now = this.#now()
       this.#cloneStarts = this.#cloneStarts.filter(at => now - at < 2000)
@@ -84,10 +100,9 @@ export class Gateway {
     this.#pending = pending
     const signal = AbortSignal.any([pending.signal, cancelled, AbortSignal.timeout(timeout)])
     try {
-      const pcm = reference
-        ? await clone(this.#send, grant.key, review, reference, signal)
-        : await convert(this.#send, grant.key, body!, signal)
-      return !signal.aborted && this.#grant === grant && this.live(review.roomId) ? pcm : null
+      const result = await run(grant.key, signal)
+      signal.throwIfAborted()
+      return this.#grant === grant && this.live(roomId) ? result : null
     } catch {
       // Never propagate provider bodies, headers, or errors. Require a new operator
       // check after any provider failure or uncertain timeout.

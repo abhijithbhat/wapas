@@ -1,8 +1,5 @@
-import { createServer } from 'node:http'
 import { expect, test, type Page } from '@playwright/test'
-import express from 'express'
-import { Gateway } from '../src/server/gateway.ts'
-import { practice } from '../src/server/practice.ts'
+import { ask, pair } from './pair.ts'
 import { deferred, ownerFixture, wav } from '../tests/wav.ts'
 import { personalLine } from '../src/personal.ts'
 import { copy } from '../src/client/copy.ts'
@@ -12,56 +9,6 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const label = 'Synthetic · Sarvam stock voice'
 const draft = (page: Page) => page.getByRole('textbox', { name: 'Your draft' })
 const response = () => Response.json({ request_id: null, audios: [wav(2205)] })
-
-// The operator and HTTP substitute exist only in this test process. Use the compiled
-// client with real sockets, separate browser contexts and silent PCM samples.
-async function pair(page: Page, family: Page, send: typeof fetch, blocked = false, read?: () => Buffer, now = Date.now) {
-  const app = express()
-  const http = createServer(app)
-  const { io, operator } = practice(app, http, now, new Gateway(() => 'fixture', send, now), undefined, read)
-  app.use(express.static('dist/client'))
-  await new Promise<void>(resolve => http.listen(0, '127.0.0.1', resolve))
-  const address = http.address()
-  if (!address || typeof address === 'string') throw new Error()
-  if (blocked) await family.addInitScript(() => {
-    const Base = AudioContext
-    class Suspended extends Base {
-      allowed = false
-      tried = false
-      override get state() { return this.allowed ? super.state : 'suspended' as const }
-      override resume() {
-        if (!this.tried) {
-          this.tried = true
-          return Promise.reject(new DOMException('Blocked', 'NotAllowedError'))
-        }
-        this.allowed = true
-        return super.resume()
-      }
-    }
-    window.AudioContext = Suspended
-  })
-  await page.goto('http://127.0.0.1:' + address.port)
-  await button(page, 'Create room').click()
-  const link = await page.getByRole('textbox', { name: 'Family link' }).inputValue()
-  await family.goto(link)
-  const consent = family.getByRole('checkbox')
-  await expect(consent).not.toBeChecked()
-  await consent.check()
-  await button(family, 'Join as family').click()
-  await expect(button(family, 'New question')).toBeEnabled()
-  await expect(page.getByText('Practice · Text only')).toBeVisible()
-  await page.getByText('Local operator code').click()
-  const code = await page.locator('.operator code').innerText()
-  expect(operator(read ? 'personal ' + code + ' verified-5 own-voice' : 'live ' + code + ' verified-5')).toContain('Live')
-  for (const screen of [page, family]) await expect(screen.getByText('Live · Sarvam voice')).toBeVisible()
-  return { operator, close: () => io.close() }
-}
-
-async function ask(family: Page, text: string) {
-  await button(family, 'New question').click()
-  await family.locator('textarea').fill(text)
-  await button(family, 'Send question').click()
-}
 
 test('Auto pairs the exact words with the matching voice in all three languages and supports keyboard Play', async ({ page, browser }) => {
   const context = await browser.newContext()
@@ -107,7 +54,7 @@ test('Auto pairs the exact words with the matching voice in all three languages 
     expect(requests).toEqual(['chaitra_kn_conversation', 'anagha_ml_companion', 'sanchita_en_companion'])
     expect(server.operator('status')).toContain('3/5 credits')
     server.operator('off')
-    for (const screen of [page, family]) await expect(screen.getByText('Practice · Text only')).toBeVisible()
+    for (const screen of [page, family]) await expect(screen.getByText('Practice · Text replies')).toBeVisible()
   } finally {
     await context.close()
     await server.close()
@@ -229,7 +176,7 @@ test('operator off stops active audio and a reload restores only the labelled te
     await expect(family.locator('article.pair')).toContainText(label)
     expect(server.operator('off')).toBe('Practice')
     await expect(family.locator('html')).toHaveAttribute('data-stopped', 'yes')
-    await expect(page.getByText('Practice · Text only')).toBeVisible()
+    await expect(page.getByText('Practice · Text replies')).toBeVisible()
     await family.reload()
     await expect(family.locator('article.pair')).toContainText('The morning train.')
     await expect(family.locator('article.pair')).toContainText(label)
@@ -335,7 +282,7 @@ test('the participant remembers a different voice for each language and both peo
     await expect(selection).toContainText('Midhun')
     await page.reload()
     await expect(page.getByText('Connected', { exact: true })).toBeVisible()
-    await expect(page.getByText('Practice · Text only')).toBeVisible()
+    await expect(page.getByText('Practice · Text replies')).toBeVisible()
     await expect(draft(page)).toHaveValue('')
     for (const [text, , alternate] of cases) {
       await draft(page).fill(text)
@@ -555,7 +502,7 @@ test('an inaccessible clone endpoint closes Live, keeps the draft and offers tex
     await button(page, 'Allow for this room').click()
     await button(page, 'Play private check').click()
     await expect(page.getByRole('alert')).toContainText(copy['en-IN'].lostVoice)
-    await expect(page.getByText('Practice · Text only')).toBeVisible()
+    await expect(page.getByText('Practice · Text replies')).toBeVisible()
     await expect(draft(page)).toHaveValue('Tomorrow morning.')
     await expect(family.getByText('Tomorrow morning.')).toHaveCount(0)
     await expect(button(page, 'Speak')).toHaveCount(0)
@@ -610,7 +557,7 @@ test('three language checks followed by the same Kannada line in stock and perso
     await button(page, 'Speak').click()
     await expect(family.locator('article.pair blockquote')).toHaveText([line, line])
     await expect(family.locator('article.pair').first()).toContainText(copy['en-IN'].personalMode)
-    await expect(page.getByText('Practice · Text only')).toBeVisible()
+    await expect(page.getByText('Practice · Text replies')).toBeVisible()
     expect(server.operator('status')).toContain('5/5 credits')
     expect(file.every(byte => byte === 0)).toBe(true)
     expect(calls).toEqual([

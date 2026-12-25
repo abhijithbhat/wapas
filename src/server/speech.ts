@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { current, type Ticket } from '../room.ts'
 import type { Conversation } from './practice.ts'
 import type { Gateway } from './gateway.ts'
-import { stockVoice } from '../languages.ts'
+import { stockVoice, type Language } from '../languages.ts'
 import type { PersonalAction, Role, SpeakRequest } from '../protocol.ts'
 import { Consent } from './consent.ts'
 
@@ -23,13 +24,18 @@ export class Speech {
   #now: () => number
   #update: () => void
   #job: Job | null = null
+  #recording: AbortController | null = null
+  #lastAttempt = 0
+  readonly recognition: string | undefined
   readonly personal: Consent | undefined
 
-  constructor(room: Conversation, gateway: Gateway, now: () => number, update: () => void, read?: () => Buffer) {
+  constructor(room: Conversation, gateway: Gateway, now: () => number, update: () => void,
+    read?: () => Buffer, listen = false) {
     this.#room = room
     this.#gateway = gateway
     this.#now = now
     this.#update = update
+    if (listen) this.recognition = randomUUID()
     if (read) this.personal = new Consent(read)
   }
 
@@ -44,7 +50,27 @@ export class Speech {
   }
 
   get live() {
-    return this.#gateway.live(this.#room.guard.room.roomId) && (!!this.#job || !this.#gateway.depleted)
+    return this.#gateway.live(this.#room.guard.room.roomId) &&
+      (!!this.#job || !!this.#recording || !this.#gateway.depleted)
+  }
+
+  // Keep the transcript out of snapshots, question history and the other socket.
+  async recognize(generation: number, attempt: number, language: Language, bytes: Buffer, abort: AbortController) {
+    const { guard, family, participant } = this.#room
+    const valid = () => this.live && !!family?.socket?.connected && !!participant.socket?.connected &&
+      guard.room.input && guard.room.generation === generation && !abort.signal.aborted
+    if (!this.recognition || !valid() || this.#job || this.#recording || attempt <= this.#lastAttempt) {
+      bytes.fill(0)
+      return null
+    }
+    this.#lastAttempt = attempt
+    this.#recording = abort
+    try {
+      const result = await this.#gateway.recognize(guard.room.roomId, bytes, language, abort.signal)
+      return valid() && this.#recording === abort ? result : null
+    } finally {
+      if (this.#recording === abort) this.#recording = null
+    }
   }
 
   #valid(job: Job) {
@@ -69,6 +95,10 @@ export class Speech {
   }
 
   cancel(version?: number) {
+    if (version === undefined) {
+      this.#recording?.abort()
+      this.#recording = null
+    }
     if (this.personal && (version === undefined || this.personal.heard?.draftVersion === version)) {
       this.personal.heard = null
     }

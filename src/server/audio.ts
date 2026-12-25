@@ -43,9 +43,9 @@ export function parseWave(wav: Buffer, allowedRates: readonly number[]) {
   return { pcm, rate }
 }
 
-export async function readAudioResponse(response: Response, signal: AbortSignal) {
+export async function readAudioResponse(response: Response, signal: AbortSignal, limit = maxResponse) {
   if (response.status !== 200 || !response.body ||
-      Number(response.headers.get('content-length')) > maxResponse) {
+      Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel()
     throw new Error('Speech unavailable')
   }
@@ -58,7 +58,7 @@ export async function readAudioResponse(response: Response, signal: AbortSignal)
       if (done) break
       signal.throwIfAborted()
       size += value.length
-      check(size <= maxResponse)
+      check(size <= limit)
       chunks.push(value)
     }
   } finally { await reader.cancel() }

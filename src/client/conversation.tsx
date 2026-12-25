@@ -9,6 +9,8 @@ import { LanguageChoice, Arrow } from './controls.tsx'
 import { rememberSpeaker, type ChangePersonal, type Request, type SpeechState } from './session.ts'
 import { PrivateCheck } from './personal.tsx'
 import type { Playback } from './playback.ts'
+import { QuestionMic } from './question-mic.tsx'
+import { questionCopy } from './question-copy.ts'
 
 type Props = {
   state: Turn
@@ -56,12 +58,20 @@ function pending({ state, replies }: Props) {
     !replies.some(r => r.source.id === q.id && r.source.revision === q.revision && !r.interim))
 }
 
-type Writing = { question?: Question; text: string; language: Language }
-export function Family(props: Props & { player: Playback; waiting: Ticket | null }) {
+type Writing = {
+  question?: Question; text: string; language: Language
+  microphone?: boolean; review?: 'edit' | 'sample'
+}
+export function Family(props: Props & {
+  player: Playback; waiting: Ticket | null; connected: boolean; recognition: string | undefined
+}) {
   const { state, t, canSend, busy, request, replies, waiting, player } = props
   const { room, locale } = state
   const [writing, setWriting] = useState<Writing | null>(null)
   const [composing, setComposing] = useState(false)
+  const [cancelled, setCancelled] = useState(false)
+  const attempt = useRef(0)
+  const mic = questionCopy[locale]
   const full = room.questions.length >= maxQuestions
   const questions = pending(props)
   const begin = () => {
@@ -69,8 +79,9 @@ export function Family(props: Props & { player: Playback; waiting: Ticket | null
     return request(s => s.emitWithAck('input', { ...at(room), type: 'inputStarted' }))
   }
   const source = waiting && room.questions.find(q => q.id === waiting.questionId)
-  function edit(q?: Question) {
-    setWriting(q ? { question: q, text: q.text, language: q.language } : { text: '', language: locale })
+  function edit(q?: Question, microphone = false) {
+    setCancelled(false)
+    setWriting(q ? { question: q, text: q.text, language: q.language } : { text: '', language: locale, microphone })
     void begin()
   }
   async function submit() {
@@ -86,6 +97,7 @@ export function Family(props: Props & { player: Playback; waiting: Ticket | null
     if (!room.input || await request(s => s.emitWithAck('input', { ...at(room), type: 'inputCancelled' }))) {
       setWriting(null)
       setComposing(false)
+      setCancelled(!!writing?.microphone || !!writing?.review)
     }
   }
   return <>
@@ -96,8 +108,19 @@ export function Family(props: Props & { player: Playback; waiting: Ticket | null
       <button onClick={() => void player.play()}>{t.play}</button>
     </section>}
     <section className="panel stack">
-      <h1>{t.family}</h1>
-      {writing ? <>
+      <h1>{writing?.microphone && props.connected && room.input ? mic.voice : t.family}</h1>
+      {cancelled && <p role="status">{mic.cancelled}</p>}
+      {writing?.microphone && props.connected && room.input
+        ? <QuestionMic key={room.generation} room={room} locale={locale}
+            permission={props.live ? props.recognition ?? null : 'practice'}
+            nextAttempt={() => ++attempt.current} cancel={cancel}
+            language={writing.language} change={language => setWriting({ ...writing, language })}
+            edit={(text, sample) => setWriting({ ...writing, microphone: false,
+              ...(text !== undefined && { text, review: sample ? 'sample' : 'edit' }) })} />
+        : writing?.microphone && busy ? <p role="status">{t.connecting}</p>
+        : writing ? <>
+        {writing.microphone && <p role="status">{mic.cancelled}</p>}
+        {writing.review && <p role="status" className="notice">{mic[writing.review]}</p>}
         <div className="row"><label htmlFor="question">{t.prompt}</label>
           <LanguageChoice label={t.questionLanguage} value={writing.language}
             change={language => setWriting({ ...writing, language })} />
@@ -108,15 +131,27 @@ export function Family(props: Props & { player: Playback; waiting: Ticket | null
           onChange={e => setWriting({ ...writing, text: e.target.value })} />
         <div className="row">
           <button className="quiet" disabled={busy} onClick={cancel}>{t.cancel}</button>
+          {writing.review && room.input && <button className="outline" disabled={!canSend || composing}
+            onClick={() => setWriting({ ...writing, microphone: true })}>{mic.retry}</button>}
           {room.input
             ? <button disabled={!canSend || composing || !writing.text.trim()} onClick={submit}>
                 {writing.question ? t.save : t.confirm}<Arrow />
               </button>
-            : <button disabled={!canSend} onClick={begin}>{t.resume}</button>}
+            : <button disabled={!canSend} onClick={() => {
+              setWriting({ ...writing, microphone: false })
+              void begin()
+            }}>{t.resume}</button>}
         </div>
       </> : <>
         <p>{full ? t.full : t.askHint}</p>
-        <button disabled={full || !canSend} onClick={() => edit()}>{t.ask}<Arrow /></button>
+        <div className="choices">
+          <button disabled={full || !canSend} onClick={() => edit()}>{t.ask}<Arrow /></button>
+          <button className="secondary" disabled={full || !canSend} onClick={() => edit(undefined, true)}>
+            <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8" />
+            </svg>{mic.voice}
+          </button>
+        </div>
       </>}
     </section>
     {!!questions.length && <section className="stack">

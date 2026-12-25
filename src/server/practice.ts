@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { languages } from '../languages.ts'
 import type { ClientEvents, Invite, Reply, Role, ServerEvents } from '../protocol.ts'
 import { maxText } from '../room.ts'
+import { maxQuestionBytes } from '../question-audio.ts'
 import { RoomGuard, roomLifetime } from './guard.ts'
 import type { Gateway } from './gateway.ts'
 import { Speech } from './speech.ts'
@@ -61,7 +62,9 @@ function publish(c: Conversation) {
   }
   c.participant.socket?.emit('snapshot', { ...shared, role: 'participant', invite: c.invite, operatorCode: c.code,
     ...(owner && { personal: owner.view() }) })
-  c.family?.socket?.emit('snapshot', { ...shared, role: 'family', invite: null, operatorCode: null })
+  const recognition = c.speech?.recognition
+  c.family?.socket?.emit('snapshot', { ...shared, role: 'family', invite: null, operatorCode: null,
+    ...(recognition && { recognition }) })
 }
 
 export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, port?: number,
@@ -120,8 +123,9 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     }
     const own = /^personal\s+([0-9a-f]{12})\s+(verified-5)\s+own-voice$/.exec(line)
     if (own && (!readReference || personalUsed)) return 'Unavailable · Personal voice is disabled or already used.'
-    const match = own ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
-    if (!match) return 'Unavailable · Use status, off, or live <code> verified-5 after checking Indus.'
+    const listen = /^listen\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    const match = own ?? listen ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    if (!match) return 'Unavailable · Use status, off, live <code> verified-5 or listen <code> verified-5 after checking Indus.'
     if (active) return 'Unavailable · Live is already active. Type off to stop.'
     if (gateway.depleted) return 'Unavailable · Local test limit reached. Check status and Indus.'
     if (gateway.busy) return 'Unavailable · Waiting for the previous request to stop.'
@@ -133,7 +137,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       return 'Unavailable · Cannot load SARVAM_API_KEY. Check the server environment or the project’s .env.local in development.'
     }
     if (own) personalUsed = true
-    c.speech = new Speech(c, gateway, now, () => update(c), own ? readReference : undefined)
+    c.speech = new Speech(c, gateway, now, () => update(c), own ? readReference : undefined, !!listen)
     update(c)
     return 'Live · up to 5 minutes · off to stop'
   }
@@ -175,6 +179,42 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
   function issue(expiresAt: number): Invite {
     return { token: token(), expiresAt: Math.min(expiresAt, now() + inviteLifetime) }
   }
+
+  // Keep the socket's 16 KiB limit and the JSON API's 1 KiB limit intact.
+  // Authenticate this one binary route before accepting any audio into memory.
+  const audio = express.raw({ type: 'audio/wav', limit: maxQuestionBytes, inflate: false })
+  app.post('/api/transcribe', (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    sweep()
+    const c = [...rooms].find(r => r.speech?.recognition &&
+      req.headers.authorization === 'Bearer ' + r.speech.recognition)
+    const speech = c?.speech
+    const generation = Number(req.get('X-Generation'))
+    const attempt = Number(req.get('X-Attempt'))
+    const code = language.safeParse(req.get('X-Language'))
+    if (!sameOrigin(req) || !c || !speech?.live || !c.guard.room.input ||
+        c.guard.room.roomId !== req.get('X-Room') || c.guard.room.generation !== generation ||
+        !Number.isSafeInteger(attempt) || attempt < 1 || !code.success || !req.is('audio/wav')) {
+      return void res.sendStatus(403)
+    }
+    const abort = new AbortController()
+    res.once('close', () => abort.abort())
+    audio(req, res, async err => {
+      const bytes: unknown = req.body
+      req.body = undefined
+      sweep()
+      if (err || !Buffer.isBuffer(bytes) || c.speech !== speech || abort.signal.aborted) {
+        if (Buffer.isBuffer(bytes)) bytes.fill(0)
+        return void res.sendStatus(400)
+      }
+      const transcript = await speech.recognize(generation, attempt, code.data, bytes, abort)
+      if (!res.destroyed) {
+        if (transcript) res.json({ transcript })
+        else res.sendStatus(503)
+      }
+      if (c.speech === speech) update(c)
+    })
+  })
 
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store')

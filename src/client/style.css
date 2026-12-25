@@ -226,3 +226,20 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
 .voice-bar .listen { margin: 0; max-width: 100%; align-items: start; }
 .voice-bar strong, .voice-options strong { overflow-wrap: anywhere; }
 .voice-options .choices { margin-block: .6rem; }
+.mic { padding-top: 1rem; border-top: 1px solid var(--line); }
+.mic .listen { max-width: 100%; margin: 0; align-items: flex-start; }
+.mic .listen input { margin-top: .12rem; }
+.mic strong { overflow-wrap: anywhere; }
+.mic button { min-height: 3rem; }
+.mic .hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mic-status {
+  padding: .75rem 1rem;
+  border-radius: .9rem;
+  display: flex;
+  justify-content: space-between;
+  gap: .6rem;
+  flex-wrap: wrap;
+  background: #fbedd7;
+  color: #634419;
+  font-variant-numeric: tabular-nums;
+}

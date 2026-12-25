@@ -1,7 +1,7 @@
 import type { Language } from '../languages.ts'
 
 const english = {
-  practice: 'Practice', textOnly: 'Text only', locale: 'Display language',
+  practice: 'Practice', textReplies: 'Text replies', locale: 'Display language',
   live: 'Live · Sarvam voice', speak: 'Speak', play: 'Play', cancelSpeech: 'Cancel speech',
   synthetic: 'Synthetic · Sarvam stock voice',
   stockMode: 'Synthetic · Stock voice', personalMode: 'Synthetic · Personal voice',
@@ -46,7 +46,7 @@ const english = {
   family: 'Your questions', ask: 'New question', prompt: 'Write a question',
   askHint: 'Starting a new question pauses any unsent reply.', confirm: 'Send question',
   correct: 'Correct', save: 'Save correction', resume: 'Resume question', questionLanguage: 'Question language',
-  paused: 'A question is being written. Your draft is safe.',
+  paused: 'A question is being prepared. Your draft is safe.',
   conflict: 'Your draft is still here. Choose which question to answer.',
   pending: 'Pending', replying: 'Replying to', answer: 'Reply to this', back: 'Continue reply',
   earlier: 'Drafted for', corrected: 'Corrected', draft: 'Your draft', free: 'Write your reply…',
@@ -60,7 +60,7 @@ export type Words = typeof english
 export const copy: Record<Language, Words> = {
   'en-IN': english,
   'kn-IN': {
-    practice: 'ಅಭ್ಯಾಸ', textOnly: 'ಪಠ್ಯ ಮಾತ್ರ', locale: 'ಪರದೆಯ ಭಾಷೆ',
+    practice: 'ಅಭ್ಯಾಸ', textReplies: 'ಪಠ್ಯದಲ್ಲಿ ಉತ್ತರ', locale: 'ಪರದೆಯ ಭಾಷೆ',
     live: 'ಲೈವ್ · Sarvam ಧ್ವನಿ', speak: 'ಮಾತನಾಡಿ', play: 'ಕೇಳಿ', cancelSpeech: 'ಧ್ವನಿ ರದ್ದುಮಾಡಿ',
     synthetic: 'ಕೃತಕ ಧ್ವನಿ · Sarvam ಸಿದ್ಧ ಧ್ವನಿ',
     stockMode: 'ಕೃತಕ ಧ್ವನಿ · ಸಿದ್ಧ ಧ್ವನಿ', personalMode: 'ಕೃತಕ ಧ್ವನಿ · ವೈಯಕ್ತಿಕ ಧ್ವನಿ',
@@ -105,7 +105,7 @@ export const copy: Record<Language, Words> = {
     family: 'ನಿಮ್ಮ ಪ್ರಶ್ನೆಗಳು', ask: 'ಹೊಸ ಪ್ರಶ್ನೆ', prompt: 'ಪ್ರಶ್ನೆ ಬರೆಯಿರಿ',
     askHint: 'ಹೊಸ ಪ್ರಶ್ನೆ ಆರಂಭಿಸಿದಾಗ ಕಳುಹಿಸದಿರುವ ಉತ್ತರವನ್ನು ತಡೆಹಿಡಿಯಲಾಗುತ್ತದೆ.', confirm: 'ಪ್ರಶ್ನೆ ಕಳುಹಿಸಿ',
     correct: 'ತಿದ್ದಿ', save: 'ತಿದ್ದುಪಡಿ ಉಳಿಸಿ', resume: 'ಪ್ರಶ್ನೆ ಮುಂದುವರಿಸಿ', questionLanguage: 'ಪ್ರಶ್ನೆಯ ಭಾಷೆ',
-    paused: 'ಪ್ರಶ್ನೆ ಬರೆಯುತ್ತಿದ್ದಾರೆ. ನಿಮ್ಮ ಕರಡು ಸುರಕ್ಷಿತವಾಗಿದೆ.',
+    paused: 'ಪ್ರಶ್ನೆ ಸಿದ್ಧವಾಗುತ್ತಿದೆ. ನಿಮ್ಮ ಕರಡು ಸುರಕ್ಷಿತವಾಗಿದೆ.',
     conflict: 'ನಿಮ್ಮ ಕರಡು ಇಲ್ಲಿಯೇ ಇದೆ. ಯಾವ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸಬೇಕೆಂದು ಆಯ್ಕೆಮಾಡಿ.',
     pending: 'ಬಾಕಿ', replying: 'ಈ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರ', answer: 'ಇದಕ್ಕೆ ಉತ್ತರಿಸಿ', back: 'ಉತ್ತರ ಮುಂದುವರಿಸಿ',
     earlier: 'ಈ ಪ್ರಶ್ನೆಗೆ ಬರೆದ ಕರಡು', corrected: 'ತಿದ್ದಲಾಗಿದೆ', draft: 'ನಿಮ್ಮ ಕರಡು', free: 'ನಿಮ್ಮ ಉತ್ತರ ಬರೆಯಿರಿ…',
@@ -115,7 +115,7 @@ export const copy: Record<Language, Words> = {
     simple: ['ಹೌದು.', 'ಇಲ್ಲ.', 'ಖಚಿತವಿಲ್ಲ.'], visit: ['ಬಾ.', 'ಇನ್ನೊಂದು ದಿನ.', 'ಯೋಚಿಸಿ ಹೇಳುತ್ತೇನೆ.'],
   },
   'ml-IN': {
-    practice: 'പരിശീലനം', textOnly: 'എഴുത്ത് മാത്രം', locale: 'സ്ക്രീനിലെ ഭാഷ',
+    practice: 'പരിശീലനം', textReplies: 'എഴുത്തിൽ മറുപടി', locale: 'സ്ക്രീനിലെ ഭാഷ',
     live: 'ലൈവ് · Sarvam ശബ്ദം', speak: 'സംസാരിക്കുക', play: 'കേൾക്കുക', cancelSpeech: 'ശബ്ദം റദ്ദാക്കുക',
     synthetic: 'കൃത്രിമ ശബ്ദം · Sarvam സ്റ്റോക്ക് ശബ്ദം',
     stockMode: 'കൃത്രിമ ശബ്ദം · സ്റ്റോക്ക് ശബ്ദം', personalMode: 'കൃത്രിമ ശബ്ദം · വ്യക്തിഗത ശബ്ദം',
@@ -160,7 +160,7 @@ export const copy: Record<Language, Words> = {
     family: 'നിങ്ങളുടെ ചോദ്യങ്ങൾ', ask: 'പുതിയ ചോദ്യം', prompt: 'ചോദ്യം എഴുതുക',
     askHint: 'പുതിയ ചോദ്യം തുടങ്ങുമ്പോൾ അയയ്ക്കാത്ത മറുപടി നിർത്തിവയ്ക്കും.', confirm: 'ചോദ്യം അയയ്ക്കുക',
     correct: 'തിരുത്തുക', save: 'തിരുത്തൽ സൂക്ഷിക്കുക', resume: 'ചോദ്യം തുടരുക', questionLanguage: 'ചോദ്യത്തിന്റെ ഭാഷ',
-    paused: 'ചോദ്യം എഴുതുകയാണ്. നിങ്ങളുടെ കരട് സുരക്ഷിതമാണ്.',
+    paused: 'ചോദ്യം തയ്യാറാക്കുകയാണ്. നിങ്ങളുടെ കരട് സുരക്ഷിതമാണ്.',
     conflict: 'നിങ്ങളുടെ കരട് ഇവിടെത്തന്നെയുണ്ട്. ഏത് ചോദ്യത്തിന് മറുപടി നൽകണമെന്ന് തിരഞ്ഞെടുക്കുക.',
     pending: 'മറുപടി കാത്തിരിക്കുന്നു', replying: 'മറുപടി നൽകുന്നത്', answer: 'മറുപടി നൽകുക', back: 'മറുപടി തുടരുക',
     earlier: 'കരട് എഴുതിയ ചോദ്യം', corrected: 'തിരുത്തി', draft: 'നിങ്ങളുടെ കരട്', free: 'മറുപടി എഴുതുക…',

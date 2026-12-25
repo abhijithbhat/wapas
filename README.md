@@ -18,6 +18,8 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 04 adds a private, optional [personal voice check](docs/PERSONAL.md).** It is disabled by default. Only the owner can enable it locally, consent to use their own recording, check each language and choose **Synthetic · Personal voice**. Every personal check and spoken personal reply sends the recording and displayed words to Sarvam. The flow has passed tests with stubs. Real intelligibility still needs an owner’s assessment in each language.
 
+**Stage 05 adds [spoken questions](docs/QUESTIONS.md).** The family member can hold to talk or tap to start and stop. Opening **Ask by voice** pauses any unsent reply. After recording up to 15 seconds, review the clip. Practice keeps it on the device and offers labelled example text. A separate local owner grant enables **Transcribe** with Saaras v4. Check the editable words before **Send question**. You can always cancel or type. Real recognition quality remains unverified.
+
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
 | Language | Native label | Locale | Default voice | Alternative |
@@ -75,7 +77,7 @@ Choose **Open family view**. On the family tab use **New question** and **Confir
 
 On a trusted Wi-Fi network, stop the local server and run `npm run build`, then `HOST=0.0.0.0 npm start` in a macOS or Linux shell. Open the computer’s LAN address on port 3000 in the participant browser. Scan the locally generated QR code on the family phone or share the plain link. A loopback address works only on the device running the server.
 
-The local server uses plain HTTP. Use synthetic examples and keep the port off the public internet.
+The local server uses plain HTTP. Use synthetic examples and keep the port off the public internet. Use typing on a phone connected over the LAN. Microphone capture needs localhost on the same device or a secure HTTPS context. Live is available only on the operator's loopback server.
 
 </details>
 
@@ -86,12 +88,13 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 | [React and TypeScript](src/client/main.tsx) | Separate participant and family views. Practice suggestions are fixed examples. Selecting one fills the editor and leaves sending to the participant. |
 | [Turn reducer](src/turn.ts) | Stores drafts by question ID. Each correction gets a new revision. Starting a new question advances the room generation and clears earlier approval. |
 | [Delivery guard](src/server/guard.ts) | Checks the question, revision, room generation and draft version. A unique send ID protects against duplicate delivery. Late work cannot silently replace a newer choice. |
-| [Sarvam gateway](src/server/gateway.ts) | Reserves the estimated cost before either the [Bulbul](src/server/bulbul.ts) or [inline clone](src/server/personal.ts) request. The [speech controller](src/server/speech.ts) rechecks approval after synthesis and before playback on the authorized device. |
+| [Sarvam gateway](src/server/gateway.ts) | Shares the allowance among [Saaras](src/server/saaras.ts), [Bulbul](src/server/bulbul.ts) and [inline cloning](src/server/personal.ts). The [speech controller](src/server/speech.ts) checks the active turn before returning a transcript and before releasing speech. |
 | [Node.js, Express and Socket.IO](src/server/index.ts) | One process serves the app and coordinates temporary rooms. Vite proxies the API and sockets during development. Express serves the compiled client in production. |
 
 ### Privacy and control
 
 - The family never receives a private draft. **Send text** stays available without Sarvam. Only **Speak** sends the approved words to Sarvam. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
+- With family transcription enabled, **Transcribe** sends only the reviewed clip and language choice through the server to Sarvam. Only the family tab gets the unconfirmed transcript. Neither audio nor unconfirmed text is included in room history or reconnect messages.
 - Only the opted-in family tab receives spoken reply audio. If autoplay is blocked, **Play** uses the same clip. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
 - **Play private check** uses a fixed line and plays only for the owner. A separate [consent gate](src/server/consent.ts) binds the reference to one session. Revoke clears the local reference and stops playback. The owner controls the original file. Provider deletion is unverified.
 - The family invitation expires within five minutes and can be revoked before use. Share it privately. The first person to redeem it gets the family role.
@@ -105,12 +108,12 @@ Local checks used Node.js 24.22.3 LTS and npm 11.5.1. Each column reports a sepa
 
 | Check | Stage 01 checkpoint | Current build |
 | --- | --- | --- |
-| `npm test` · Vitest | 19 passed | 111 passed |
+| `npm test` · Vitest | 19 passed | 128 passed |
 | `npm run typecheck` · strict TypeScript | Passed | Passed |
 | `npm run lint` · ESLint | Passed | Passed |
 | `npm run build` · client and server | Passed | Passed |
-| `npm run test:e2e` · Playwright | Added later | 28 passed in Chrome |
-| [Stage 04 WebKit checks](docs/STATUS.md) | Added later | 13 passed |
+| `npm run test:e2e` · Playwright | Added later | 43 passed in Chrome |
+| [Stage 05 WebKit checks](docs/STATUS.md) | Added later | 43 passed |
 
 The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all six stock speakers, manual overrides, consent, private language checks, blocked autoplay, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
 
@@ -122,7 +125,6 @@ These are integration targets. Provider contracts, language coverage and output 
 
 | Service | Intended role |
 | --- | --- |
-| Saaras v4 | Transcribe a family member’s speech, including mixed-language questions. |
 | Prism | Classify the question to help choose reply controls. |
 | Sarvam 105B | Offer up to three short, editable suggestions. |
 | Mayura | Translate on request across all six language directions while preserving the original. |

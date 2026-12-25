@@ -8,6 +8,7 @@ import { inviteLifetime, practice } from '../src/server/practice.ts'
 import { roomLifetime } from '../src/server/guard.ts'
 import { Gateway, liveLifetime } from '../src/server/gateway.ts'
 import { deferred, ownerFixture, success, wav } from './wav.ts'
+import { maxQuestionBytes, questionWave } from '../src/question-audio.ts'
 
 type Client = Socket<ServerEvents, ClientEvents>
 const snapshot = (socket: Client) => new Promise<Snapshot>(resolve => socket.once('snapshot', resolve))
@@ -50,7 +51,7 @@ async function setup({ onTestFinished }: TestContext, send?: typeof fetch,
   const access: Access = await res.json()
   const participant = connect(access.session)
   const initial = await snapshot(participant)
-  return { connect, post, access, participant, initial, operator, invite: initial.invite!.token, advance: (n: number) => { time += n } }
+  return { connect, post, origin, access, participant, initial, operator, invite: initial.invite!.token, advance: (n: number) => { time += n } }
 }
 
 test('invites are distinct from sessions, role-scoped, revocable and atomically single-use', async ctx => {
@@ -163,9 +164,13 @@ async function paired(ctx: TestContext, send: typeof fetch, playback = true,
     }
     participant.on('snapshot', received)
   })
+  const input = (await start).room
+  const confirmed = snapshot(family)
   await family.emitWithAck('input', {
-    ...at((await start).room), type: 'confirmed', language: 'kn-IN', text: 'ಭಾನುವಾರ ಬರಲಾ?',
+    ...at(input), type: 'confirmed', language: 'kn-IN', text: 'ಭಾನುವಾರ ಬರಲಾ?',
   })
+  // Both sockets must have consumed the question before observing a later grant.
+  expect((await confirmed).room.questions).toHaveLength(1)
   const { room, operatorCode } = await asked
   const review = {
     ...at(room), questionId: room.questions[0]!.id, revision: 1, draftVersion: 2, interim: false,
@@ -367,12 +372,14 @@ async function privateRoom(ctx: TestContext, send: typeof fetch, file: Buffer = 
   return { ...pair, read, file, grant, consent, preview, enablePersonal }
 }
 
-test('the usual Live lease has no owner reference or clone capability', async ctx => {
+test('the usual Live lease has no owner reference, clone or transcription capability', async ctx => {
   const send = vi.fn(async () => cloned())
-  const { operator, operatorCode, enable, participant, review, post } = await paired(ctx, send)
+  const { operator, operatorCode, enable, participant, family, review, post } = await paired(ctx, send)
   expect(operator('personal ' + operatorCode + ' verified-5 own-voice')).toContain('Unavailable')
   const view = snapshot(participant)
+  const familyView = snapshot(family)
   enable()
+  expect((await familyView).recognition).toBeUndefined()
   expect((await view).personal).toBeUndefined()
   expect((await post('voices/clone', {})).status).toBe(404)
   expect(await participant.emitWithAck('speak', { ...review, voice: 'personal' })).toBe(false)
@@ -539,4 +546,103 @@ test('a mixed-language interruption discards a private check and its delayed app
   expect(await participant.emitWithAck('personal', { grant, action:'accept', sendId:ticket.sendId })).toBe(false)
   expect(await participant.emitWithAck('speak', preview)).toBe(false)
   expect(send).toHaveBeenCalledTimes(1)
+})
+
+async function listening(ctx: TestContext, send: typeof fetch) {
+  const pair = await paired(ctx, send)
+  const { participant, family, operator, operatorCode, room, origin } = pair
+  const familyGrant = snapshot(family)
+  const participantView = snapshot(participant)
+  expect(operator('listen ' + operatorCode + ' verified-5')).toContain('Live')
+  const permission = (await familyGrant).recognition
+  expect(permission).toBeTruthy()
+  expect((await participantView).recognition).toBeUndefined()
+  function upload(headers = {}, body = questionWave(new Float32Array(8000).fill(.1))) {
+    return fetch(origin + '/api/transcribe', {
+      method: 'POST', body, headers: { 'Content-Type': 'audio/wav', Origin: origin,
+        Authorization: 'Bearer ' + permission, 'X-Generation': String(room.generation + 1),
+        'X-Language': 'ml-IN', 'X-Room': room.roomId, 'X-Attempt': '1', ...headers },
+    })
+  }
+  const startInput = () => family.emitWithAck('input', { ...at(room), type: 'inputStarted' })
+  return { ...pair, upload, startInput }
+}
+
+test('only one authorized family upload per attempt, no private text or audio on the participant socket', async ctx => {
+  const line = 'ഉച്ചയ്ക്ക് വരട്ടേ?'
+  const send = vi.fn(async () => Response.json({ transcript: line, request_id: 'ignored' }))
+  const { participant, family, room, access, startInput, upload, operator, review } = await listening(ctx, send)
+  const received: unknown[] = []
+  participant.onAny((...args) => received.push(args))
+  expect((await upload()).status).toBe(403)
+  expect(await startInput()).toBe(true)
+  expect(await participant.emitWithAck('speak', review)).toBe(false)
+  for (const invalid of [
+    { Authorization: 'Bearer ' + access.session }, { Origin: 'https://another.invalid' },
+    { 'X-Generation': String(room.generation) }, { 'X-Language': 'hi-IN' },
+    { 'X-Room': crypto.randomUUID() }, { 'Content-Type': 'audio/mp4' },
+  ]) expect((await upload(invalid)).status).toBe(403)
+  expect((await upload({}, new Uint8Array(maxQuestionBytes + 1))).ok).toBe(false)
+  expect(send).not.toHaveBeenCalled()
+  const answer = await upload()
+  expect(answer.headers.get('cache-control')).toBe('no-store')
+  expect(await answer.json()).toEqual({ transcript: line })
+  expect((await upload()).ok).toBe(false)
+  expect(await family.emitWithAck('input', { ...at(room), generation: room.generation + 1, type: 'inputCancelled' })).toBe(true)
+  expect(await participant.emitWithAck('speak', review)).toBe(false)
+  expect(JSON.stringify(received)).not.toContain(line)
+  expect(JSON.stringify(received)).not.toContain('recognition')
+  expect((await upload({ 'X-Attempt': '2' })).ok).toBe(false)
+  expect(operator('status')).toContain('1/5 attempts')
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+for (const action of ['cancel', 'confirmation', 'correction', 'off', 'expiry', 'disconnect', 'leave']) {
+  test('late transcription cannot escape after ' + action, async ctx => {
+    const request = deferred<AbortSignal>()
+    const response = deferred<Response>()
+    const { upload, startInput, family, participant, operator, advance, room } = await listening(ctx, async (_, init) => {
+      request.resolve(init!.signal!)
+      return response.promise
+    })
+    await startInput()
+    const result = upload()
+    const signal = await request.promise
+    const key = { roomId: room.roomId, generation: room.generation + 1 }
+    if (action === 'cancel') await family.emitWithAck('input', { ...key, type: 'inputCancelled' })
+    if (action === 'confirmation') await family.emitWithAck('input', {
+      ...key, type: 'confirmed', text: 'Tea?', language: 'en-IN',
+    })
+    if (action === 'correction') await family.emitWithAck('input', {
+      ...key, type: 'corrected', id: room.questions[0]!.id, revision: 1, text: 'Coffee?', language: 'en-IN',
+    })
+    if (action === 'off') operator('off')
+    if (action === 'expiry') { advance(liveLifetime); operator('status') }
+    if (action === 'disconnect') {
+      const away = snapshot(family)
+      participant.disconnect()
+      await away
+    }
+    if (action === 'leave') await family.emitWithAck('command', 'leave')
+    expect(signal.aborted).toBe(true)
+    response.resolve(Response.json({ transcript: 'Too late' }))
+    const res = await result
+    expect(res.ok).toBe(false)
+    expect(await res.text()).not.toContain('Too late')
+  })
+}
+
+test('the fifth valid response survives exhaustion and removes the upload permission', async ctx => {
+  const send = vi.fn(async () => Response.json({ transcript: 'Tea?' }))
+  const { upload, family, startInput, operator } = await listening(ctx, send)
+  await startInput()
+  for (let i = 1; i <= 5; i++) {
+    const result = await upload({ 'X-Attempt': String(i) })
+    expect(result.status).toBe(200)
+    expect(await result.json()).toEqual({ transcript: 'Tea?' })
+  }
+  expect(operator('status')).toMatch(/^Practice.*5\/5 attempts/)
+  expect((await upload({ 'X-Attempt': '6' })).status).toBe(403)
+  expect(send).toHaveBeenCalledTimes(5)
+  expect(family.connected).toBe(true)
 })

@@ -29,6 +29,8 @@ export type Snapshot = {
   invite: Invite | null
   replies: readonly Reply[]
   live: boolean
+  // Only the paired family tab gets this transient upload permission.
+  recognition?: string
   operatorCode: string | null
   playing: boolean
   voiceMode: VoiceMode

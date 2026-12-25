@@ -56,7 +56,8 @@ function Room({ access, locale, end, player, header }: {
       </section>}
       {speech === 'failed' && <p className="notice" role="alert">{family ? t.playFailed : t.voiceFailed}</p>}
       {speech === 'personalFailed' && props.mode !== 'unavailable' && <p className="notice" role="alert">{t.lostVoice}</p>}
-      {family ? <Family {...props} player={player} waiting={waiting} /> : local.view.joined
+      {family ? <Family {...props} player={player} waiting={waiting} connected={linked}
+        recognition={local.view.recognition} /> : local.view.joined
         ? <Participant {...props} />
         : <InvitePanel key={local.view.invite?.expiresAt} invite={local.view.invite} t={t}
             available={online && !busy} change={command} />}
@@ -120,7 +121,7 @@ function App() {
         Wapas
       </div>
       <span className={live ? 'mode live' : 'mode'} role="status">
-        {live ? t.live : t.practice + ' · ' + t.textOnly}
+        {live ? t.live : t.practice + ' · ' + t.textReplies}
       </span>
       <LanguageChoice label={t.locale} value={locale} change={language => setPage(p => ({ ...p, locale: language }))} />
     </header>

@@ -1,5 +1,37 @@
 # Wapas status
 
+## Stage 05 · Spoken family questions
+
+**Implemented locally. Live recognition remains unverified.** The [family question guide](QUESTIONS.md) covers free Practice and the optional owner check. No live requests, owner recordings or credentials were used for verification.
+
+### What changed
+
+- **Ask by voice** starts the same protected incoming turn as typing. It stops active or waiting playback locally, invalidates the previous approval on the server and pauses sending before microphone access. Cancelling leaves the earlier draft available for a deliberate return.
+- The family member chooses a spoken language, reads the disclosure and opts in before using **Hold to talk** or **Start recording** and **Stop recording**. The browser checks the secure context and supported WebM or MP4 recording types, stops tracks, decodes locally and offers clip review. Practice keeps the clip on that device and labels its sample wording.
+- Checked the [Saaras REST contract](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) and [pricing](https://www.sarvam.ai/api-pricing). Only an explicit terminal `listen` grant enables family uploads. **Transcribe** sends the reviewed clip through the same-origin server. The server checks the family permission, room generation, active input and attempt. It verifies the WAV structure, maximum 480,044 bytes, mono 16 kHz PCM16, signal and up to 240,000 samples before reserving one estimated credit. Transcription shares the existing five-attempt, five-estimated-credit limit and the single in-flight request slot with speech.
+- The adapter uses multipart `file`, `model`, `mode` and `language_code`. Only the requesting family tab receives the editable transcript. The app releases the preview, clears mutable clip buffers and keeps audio and unconfirmed text out of room snapshots. **Send question** shares the reviewed text. **Correct** creates a new revision. A failed live provider request closes Live and leaves typing available.
+
+### Observed checks
+
+| Local check | Result |
+| --- | --- |
+| `npm test` | 128 passed in eight files on three consecutive runs. Covered multipart fields, silence, byte and duration bounds, permissions, duplicate attempts, shared spending limits, stale responses, disconnect, expiry and shutdown. |
+| `npm run typecheck`, `npm run lint`, `npm run build`, `git diff --check` | Passed. The compiled client assets contained no tested provider host, key name, subscription header, model ID, environment filename, clone path, personal flag or terminal confirmation string. |
+| `npm run test:e2e` | All 43 Chrome scenarios passed with independent browser contexts. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e` | All 43 Playwright WebKit scenarios passed. |
+
+Both engines exercised native recording and decoding with a generated stream and a stubbed provider. Other cases used recorder fixtures. Tests covered pointer and keyboard hold, tap controls, delayed permission, cancelled gestures, the 15-second stop, hidden page, page exit, capture error, disconnect, denied access, insecure-context handling, unsupported recording, empty audio, playback interruption and private editing. A delayed first response did not replace a later edit. A stubbed 503 produced no sample transcript. Practice made no upload in the nine display-language pairs at 320 CSS pixels and 200% text.
+
+| Spoken choice | Mode | Local evidence | Live recognition |
+| --- | --- | --- | --- |
+| ಕನ್ನಡ · `kn-IN` | `codemix` | Kannada and Kannada–English fixtures, private review and correction passed. | Untested |
+| മലയാളം · `ml-IN` | `codemix` | Malayalam and Malayalam–English fixtures, retry and private review passed. | Untested |
+| English · `en-IN` | `transcribe` | English fixture, editable review and typed fallback passed. | Untested |
+
+**Test setup.** Used Node 24.22.3 LTS and npm 11.5.1. The sandbox blocked loopback listeners and a bundled runtime could not load the native build binding. The local LTS runtime with loopback access ran the checks. A repeat run exposed two tests reading a previous family snapshot before the transcription grant. The setup now waits for both sockets to receive the confirmed question.
+
+**Limits and next manual check.** Real endpoint access, recognition accuracy, code switching, billing and provider retention are unverified. Physical phones, Safari itself, actual microphone permission dialogs, background behaviour on devices, LAN-to-HTTPS testing, native keyboards, screen readers and native-speaker review remain open. Translation is outside this stage. Try the [Practice interruption](QUESTIONS.md#try-the-controls-in-practice) and check that cancelling a recording preserves the earlier draft without restarting playback. The three optional live phrases are in the same guide.
+
 ## Stage 04 · Private personal voice
 
 **Implemented behind a server flag. Real speech quality is unverified.** Practice remains the default. The [owner guide](PERSONAL.md) covers private setup, the separate terminal grant, the three listening checks, a one-minute comparison and shutdown. Standard stock speech works independently.

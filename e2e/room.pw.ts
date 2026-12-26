@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
+import { languages } from '../src/languages.ts'
+import { copy } from '../src/client/copy.ts'
+import { questionCopy } from '../src/client/question-copy.ts'
+import { practiceQuestions } from '../src/translation.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const locale = (page: Page) => page.locator('header select')
@@ -25,12 +29,58 @@ async function join(page: Page, link: string) {
   await expect(button(page, 'End room')).toHaveCount(0)
 }
 
+// Closing a tab reserves the room for reconnect. Free the two seats on the
+// shared Practice server instead of waiting out the 20-minute lifetime.
+async function endRoom(page: Page) {
+  await button(page, 'End room').click()
+  await page.locator('button.end').click()
+  await expect(button(page, 'Back to start')).toBeVisible()
+}
+
 async function question(page: Page, text: string) {
   await button(page, 'New question').click()
   await editor(page).fill(text)
   await button(page, 'Send question').click()
   await expect(cards(page, text)).toHaveCount(1)
 }
+
+for (const { code } of languages) test('editable Practice examples keep the reply with Sunday · ' + code,
+  async ({ page, browser }) => {
+    const family = await browser.newPage({ viewport: { width: 320, height: 820 } })
+    const t = copy[code]
+    const examples = questionCopy[code]
+    try {
+      await join(family, await create(page))
+      await locale(family).selectOption(code)
+      for (const example of practiceQuestions) {
+        const chooser = family.locator('.practice-questions')
+        await chooser.getByText(examples.examples).click()
+        const choice = chooser.getByRole('button', { name: example[code], exact: true })
+        await expect(choice).toHaveAttribute('lang', code)
+        expect(await family.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        await choice.click()
+        await expect(family.getByText(examples.checkExample)).toBeVisible()
+        await expect(editor(family)).toHaveValue(example[code])
+        await expect(editor(family)).toHaveAttribute('lang', code)
+        await expect(button(family, t.confirm)).toBeEnabled()
+        await expect(page.getByText(example[code], { exact: true })).toHaveCount(0)
+        await button(family, t.confirm).click()
+        await expect(cards(page, example[code])).toBeVisible()
+        if (example === practiceQuestions[0]) await editor(page).fill('Yes.')
+      }
+      await expect(family.locator('blockquote')).toHaveCount(0)
+      await button(page, 'Continue reply').click()
+      await expect(editor(page)).toHaveValue('Yes.')
+      await button(page, 'Send text').click()
+      await expect(family.locator('.pair.reply h3')).toHaveText(practiceQuestions[0]![code])
+      await expect(family.locator('.pair.reply blockquote')).toHaveText('Yes.')
+      await expect(family.getByRole('heading', { name: practiceQuestions[1]![code] })).toBeVisible()
+      await family.reload()
+      await expect(family.locator('.pair.reply blockquote')).toHaveText('Yes.')
+      await expect(locale(family)).toHaveValue(code)
+      await endRoom(page)
+    } finally { await family.close() }
+  })
 
 test('language pickers leave space for both icons on the landing, question and reply screens', async ({ page, browser }) => {
   async function checkPicker(screen: Page, selector: string) {
@@ -76,6 +126,7 @@ test('language pickers leave space for both icons on the landing, question and r
     await expect(page.locator('.compose .source')).toContainText('Tea?')
     await checkPicker(page, 'main select')
     await checkPicker(page, 'header select')
+    await endRoom(page)
   } finally { await context.close() }
 })
 
@@ -244,8 +295,7 @@ test('a fresh question, correction, disconnection and resumption need a delibera
     await expect(cards(page, 'Coffee tomorrow?')).toBeVisible()
     await expect(cards(page, 'Would you like some coffee?')).toContainText('Coffee with milk.')
     await expect(cards(page, 'Coffee tomorrow?')).not.toContainText('Coffee with milk.')
-    await button(page, 'End room').click()
-    await button(page, 'End room').click()
+    await endRoom(page)
     await expect(button(family, 'Back to start')).toBeVisible()
   } finally { await context.close() }
 })
@@ -282,6 +332,7 @@ test('revocation, normal links and tab isolation on one device', async ({ page, 
   await expect(button(sibling, 'Create room')).toBeVisible()
   await expect(button(sibling, 'End room')).toHaveCount(0)
   await expect(button(sibling, 'Leave room')).toHaveCount(0)
+  await endRoom(page)
 })
 
 test('an offline participant can edit and reconnect without sending a queued reply', async ({ page, browser }) => {
@@ -303,5 +354,6 @@ test('an offline participant can edit and reconnect without sending a queued rep
     await expect(editor(page)).toHaveValue('The late bus.')
     await button(page, 'Send text').click()
     await expect(family.locator('blockquote')).toHaveText('The late bus.')
+    await endRoom(page)
   } finally { await context.close() }
 })

@@ -124,6 +124,7 @@ function App() {
   const { locale, access, invite } = page
   const t = copy[locale]
   const joining = invite !== null
+  const localOperator = location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname)
   useEffect(() => { document.documentElement.lang = locale }, [locale])
   useEffect(() => {
     function readLink() {
@@ -190,7 +191,7 @@ function App() {
         <div className="welcome">
           {joining ? <h1>{t.joinTitle}</h1> : <h1>{t.title} <em>{t.emphasis}</em></h1>}
           <p>{joining ? t.joinHelp : t.intro}</p>
-          {joining && <label className="listen">
+          {joining && localOperator && <label className="listen">
             <input type="checkbox" checked={listen} disabled={working} onChange={e => setListen(e.target.checked)} />
             <span>{t.listen}</span>
           </label>}

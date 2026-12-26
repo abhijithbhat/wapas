@@ -381,7 +381,7 @@ button.jump { text-decoration: underline; text-underline-offset: .2em; color: va
 .idea-toggle[aria-disabled="true"] { cursor: default; background: #e6ebe7; color: #364f49; }
 
 .profiles, .translation, .verification, .shortcuts, .voice-review { min-width: 0; overflow-wrap: anywhere; }
-.profiles summary { cursor: pointer; color: var(--green); padding-block: .7rem; font-weight: 600; }
+.profiles summary, .practice-questions summary { cursor: pointer; color: var(--green); padding-block: .7rem; font-weight: 600; }
 .profiles input { display: block; margin-top: .3rem; width: 100%; }
 .profiles button, .verification .listen { min-height: 48px; }
 .profiles bdi, .language-toggle span { min-width: 0; }

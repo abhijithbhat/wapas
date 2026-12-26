@@ -24,13 +24,17 @@ export type Profile = Readonly<{
 }>
 
 type Example = Record<Language, string>
+// These same editable, fictional prompts work in all six Practice previews.
+export const practiceQuestions: readonly Example[] = [
+  { 'en-IN': 'Shall I come on Sunday?', 'kn-IN': 'ನಾನು ಭಾನುವಾರ ಬರಲಾ?', 'ml-IN': 'ഞായറാഴ്ച ഞാൻ വരട്ടേ?' },
+  { 'en-IN': 'What about Monday?', 'kn-IN': 'ಸೋಮವಾರ ಹೇಗೆ?', 'ml-IN': 'തിങ്കളാഴ്ച ആയാലോ?' },
+]
 const yes = { 'en-IN': 'Yes', 'kn-IN': 'ಹೌದು', 'ml-IN': 'അതെ' }
 const no = { 'en-IN': 'No', 'kn-IN': 'ಇಲ್ಲ', 'ml-IN': 'ഇല്ല' }
 const examples: Example[] = [
   yes, no,
   { 'en-IN': 'Dad, shall I come on Sunday?', 'kn-IN': 'ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?', 'ml-IN': 'അച്ഛാ, ഞായറാഴ്ച ഞാൻ വരട്ടേ?' },
-  { 'en-IN': 'Shall I come on Sunday?', 'kn-IN': 'ನಾನು ಭಾನುವಾರ ಬರಲಾ?', 'ml-IN': 'ഞായറാഴ്ച ഞാൻ വരട്ടേ?' },
-  { 'en-IN': 'What about Monday?', 'kn-IN': 'ಸೋಮವಾರ ಹೇಗೆ?', 'ml-IN': 'തിങ്കളാഴ്ച ആയാലോ?' },
+  ...practiceQuestions,
   { 'en-IN': 'Come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬಾ.', 'ml-IN': 'ഞായറാഴ്ച വാ.' },
   { 'en-IN': 'Please come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬನ್ನಿ.', 'ml-IN': 'ഞായറാഴ്ച വരൂ.' },
   { 'en-IN': 'Do not come on Monday.', 'kn-IN': 'ಸೋಮವಾರ ಬರಬೇಡ.', 'ml-IN': 'തിങ്കളാഴ്ച വരരുത്.' },

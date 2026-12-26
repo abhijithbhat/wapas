@@ -1,5 +1,33 @@
 # Wapas status
 
+## Stage 09 · HTTPS Practice and production rehearsal
+
+**Local only, ₹0.** The [demo runbook](DEPLOY.md) recommends an email-restricted Cloudflare Quick Tunnel for a supervised private demo. It also describes a conditional public Render Free option and the local fallback. No tunnel, account, cloud resource, DNS change, hosted test, upload or provider request was made. The existing single-process room architecture is unchanged.
+
+### What changed
+
+- One compiled server serves the UI, session endpoints, a minimal no-store `/healthz` and WebSocket-only Socket.IO. Hosted startup pins one HTTPS origin. It uses the platform port and binds to `0.0.0.0` on Render or loopback for a protected Quick Tunnel. Hosting disables the operator, gateway and personal reference reader. Loopback Live retains its existing explicit consent and terminal checks.
+- **ಅಭ್ಯಾಸದ ಪ್ರಶ್ನೆಗಳು · പരിശീലന ചോദ്യങ്ങൾ · Practice questions** on the family device opens editable examples in the selected display language. Picking Sunday or Monday starts input and pauses any pending send. Only confirmation shares a question. The participant reviews and sends separately.
+
+### Checks
+
+| Local check | Observed result |
+| --- | --- |
+| Clean source copy, Node 24.22.3 LTS and npm 11.5.1 | `npm ci` installed 262 packages from the offline cache with audit and funding checks off. No existing build, dependency folder, private material or environment file was copied. `npm run build` and `npm start` worked. The default shell Node 24.7.0 is below the package minimum. |
+| `npm run typecheck`, `npm run lint`, `npm run build`, `git diff --check` | Passed. The compiled client scan did not find the tested key name, API header, provider hostname, personal voice flag, hosting variable or private environment filename. |
+| `npm test` | 204 passed in 12 files, including hosted defaults, invalid configuration, wrong origins, missing or insecure proxy metadata, rejected polling, invalid credentials and denied speech. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` | 98 passed in the clean copy. Includes three editable examples tests, all nine interface pairs, six Practice directions, local provider fixtures, interruptions and expiry. |
+| `E2E_BASE_URL=http://127.0.0.1:43179 npm run test:e2e -- e2e/room.pw.ts --workers=2 --fully-parallel` | 9 Chrome scenarios passed through Vite. The same file also passed in WebKit against the built server. |
+| Local TLS proxy, compiled `npm start`, two independent Chrome contexts | Ten HTTP 101 upgrades across the rehearsal, no polling or off-site page requests. Tested an exact HTTPS origin and a temporary test certificate on loopback. Wrong Host, scheme and Origin failed. Probe returned only `{"ok":true}`. No public operator, Live, voice upload or proxy was available, even with dummy provider settings. No tested credentials or private text appeared in collected app output or request URLs. |
+| Disconnect, both reloads, then full process replacement | A private offline edit survived reconnect, with no early delivery. One “Yes.” went to Sunday and Monday remained pending. Both reloads restored that exchange. Restart expired both sessions and invalidated an unused invitation. A fresh room paired in Practice with empty history. |
+| `ffprobe` and full FFmpeg decode of the existing Checkpoint 2 clip | H.264, 1920 × 1080, 15 seconds, 2,339,439 bytes. The earlier recorded Kannada → English result remains the Live evidence. |
+
+The first full WebKit run passed 95 cases. Three later room creations showed Unavailable. The new tests had closed tabs without ending rooms, leaving three extra reservations against the 32-room cap. Explicit room teardown fixed the rerun without increasing capacity. An initial HTTPS check inspected the URL before the join screen mounted. Waiting for that screen confirmed fragment removal.
+
+**Outstanding.** Real Cloudflare PIN delivery, authenticated upgrades, actual Render signup eligibility, quotas, ingress headers, suspension and cold starts remain untested. No external listener was exposed. Render binding was checked through configuration. Phones, screen readers, native-language review and live billing remain unverified.
+
+**Next manual check.** With two browsers in local Practice, choose the Kannada Sunday example, draft “വാ.” privately, then pick English Monday. Resume Sunday, review and send. Check that Monday stays pending after a reload. Before any remote demonstration, verify that an unauthenticated browser cannot reach the protected site.
+
 ## Stage 08 · Accessible conversations
 
 **Local checks only.** Practice rooms and injected providers used fictional conversations and synthetic audio fixtures. No live requests, new dependencies or spending. The room protocol, approvals, voice consent, budget and delivery checks remain in place.

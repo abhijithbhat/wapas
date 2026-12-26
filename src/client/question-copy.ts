@@ -2,6 +2,7 @@ import type { Language } from '../languages.ts'
 
 export const questionCopy = {
   'en-IN': {
+    examples: 'Practice questions', checkExample: 'Practice example. Edit it or send it as written.',
     voice: 'Ask by voice', language: 'Spoken language', mixed: 'Mixing in English? Choose Kannada or Malayalam.',
     practice: 'Practice keeps your clip here and shows sample text. In Live, Transcribe sends the clip and language to Sarvam.',
     live: 'Only Transcribe sends this clip and the chosen language to Sarvam. It uses credits. Review the words here before sharing.',
@@ -22,6 +23,7 @@ export const questionCopy = {
     fixture: 'Which train should I take?',
   },
   'kn-IN': {
+    examples: 'ಅಭ್ಯಾಸದ ಪ್ರಶ್ನೆಗಳು', checkExample: 'ಅಭ್ಯಾಸದ ಉದಾಹರಣೆ. ತಿದ್ದಿ ಅಥವಾ ಹಾಗೆಯೇ ಕಳುಹಿಸಿ.',
     voice: 'ಮಾತನಾಡಿ ಕೇಳಿ', language: 'ಮಾತನಾಡುವ ಭಾಷೆ', mixed: 'ಇಂಗ್ಲಿಷ್ ಬೆರೆಸಿ ಮಾತನಾಡಲು ಕನ್ನಡ ಅಥವಾ ಮಲಯಾಳಂ ಆಯ್ಕೆಮಾಡಿ.',
     practice: 'ಅಭ್ಯಾಸದಲ್ಲಿ ಧ್ವನಿಮುದ್ರಣ ಇಲ್ಲೇ ಇರುತ್ತದೆ. ಮಾದರಿ ಪಠ್ಯ ಕಾಣಿಸುತ್ತದೆ. ಲೈವ್‌ನಲ್ಲಿ ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಿ ಒತ್ತಿದಾಗ ಧ್ವನಿಮುದ್ರಣ ಮತ್ತು ಭಾಷೆ Sarvam ಗೆ ಹೋಗುತ್ತವೆ.',
     live: 'ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಿ ಒತ್ತಿದಾಗ ಮಾತ್ರ ಧ್ವನಿಮುದ್ರಣ ಮತ್ತು ಆಯ್ದ ಭಾಷೆ Sarvam ಗೆ ಹೋಗುತ್ತವೆ. ಇದಕ್ಕೆ ಕ್ರೆಡಿಟ್ ಬೇಕು. ಹಂಚುವ ಮೊದಲು ಪದಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.',
@@ -42,6 +44,7 @@ export const questionCopy = {
     fixture: 'ಭಾನುವಾರದ ಬದಲು Monday ಬರಲಾ?',
   },
   'ml-IN': {
+    examples: 'പരിശീലന ചോദ്യങ്ങൾ', checkExample: 'പരിശീലന ഉദാഹരണം. തിരുത്തുകയോ അതേപടി അയയ്ക്കുകയോ ചെയ്യാം.',
     voice: 'സംസാരിച്ച് ചോദിക്കുക', language: 'സംസാരിക്കുന്ന ഭാഷ', mixed: 'ഇംഗ്ലീഷ് കലർത്തി സംസാരിക്കാൻ കന്നഡയോ മലയാളമോ തിരഞ്ഞെടുക്കുക.',
     practice: 'പരിശീലനത്തിൽ റെക്കോർഡിങ് ഇവിടെ തുടരും. മാതൃകാ വാചകം കാണിക്കും. ലൈവിൽ എഴുത്താക്കുക അമർത്തുമ്പോൾ റെക്കോർഡിങ്ങും ഭാഷയും Sarvam ന് അയയ്ക്കും.',
     live: 'എഴുത്താക്കുക അമർത്തിയാൽ മാത്രം റെക്കോർഡിങ്ങും തിരഞ്ഞെടുത്ത ഭാഷയും Sarvam ന് അയയ്ക്കും. ഇതിന് ക്രെഡിറ്റ് വേണം. പങ്കിടുന്നതിന് മുമ്പ് വാക്കുകൾ പരിശോധിക്കുക.',

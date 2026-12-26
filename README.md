@@ -8,7 +8,7 @@ A daughter asks if she should visit on Sunday. Her father starts typing “Yes.�
 
 Wapas is an assistive communication prototype for adults who can read and tap but cannot rely on speech. **Every reply stays with the question it answers.** When a new question starts, Wapas pauses sending and keeps the earlier draft. The participant can finish it, answer the new question separately or stay silent.
 
-[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Languages and family phrases](docs/TRANSLATION.md)
+[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Private HTTPS demo](docs/DEPLOY.md) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Languages and family phrases](docs/TRANSLATION.md)
 
 ## What works today
 
@@ -27,6 +27,8 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 **Stage 07 adds [translation previews and family phrases](docs/TRANSLATION.md).** Choose the input language, how to read a question and which language to send or speak. Check the original alongside the translation, edit it and approve the exact words. Two optional profiles keep personally approved shortcuts separate on this tab. Practice uses local examples. A separate owner grant enables the Sarvam translation path.
 
 **Stage 08 puts the conversation first.** Use **Write a reply** to reach the draft and **Review** to check the outgoing words. Neither action sends anything. **Hide drafts** covers the private workspace when the phones are side by side. **Show drafts** brings it back. For a voice reply, the family member selects **Play** each time.
+
+**Stage 09 prepares HTTPS Practice.** On the family screen, open **ಅಭ್ಯಾಸದ ಪ್ರಶ್ನೆಗಳು**, **പരിശീലന ചോദ്യങ്ങൾ** or **Practice questions**. Pick Sunday or Monday, edit the example and choose **Send question**. The other screen can draft, review and send an answer independently. See the [no-card demo guide](docs/DEPLOY.md) for the private Cloudflare option, the public Render alternative and shutdown steps. Live stays local.
 
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
@@ -56,7 +58,7 @@ npm run build
 npm start
 ```
 
-Both modes use port 3000 by default. Set `PORT` to change it.
+Both modes use port 3000 by default. Set `PORT` to change it. For plain loopback HTTP leave `NODE_ENV`, `WAPAS_ORIGIN` and `RENDER` unset. Hosted production requires an exact HTTPS origin and a TLS proxy. Check `/healthz` for a minimal process health response.
 
 For speech, follow the [owner-only three-reply check](docs/SMOKE.md). Live requires an interactive loopback server and a verified five-credit allowance. The server reads `SARVAM_API_KEY` from its environment or, in development, the private root `.env.local`. The [example](.env.example) has a blank value. A key alone cannot activate Live. Type `off` in the running terminal to stop.
 
@@ -115,7 +117,7 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 ## Verified results
 
-See [Stage 08 evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
+See [Stage 09 evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
 
 | Check | Stage 01 checkpoint | Stage 06 checkpoint |
 | --- | --- | --- |

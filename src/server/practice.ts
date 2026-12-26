@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import type { IncomingMessage, Server as HttpServer } from 'node:http'
-import { isIPv4 } from 'node:net'
+import type { Server as HttpServer } from 'node:http'
 import express, { type Express, type ErrorRequestHandler } from 'express'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
@@ -10,6 +9,7 @@ import { originalFor } from '../protocol.ts'
 import { maxText, messageIdPattern, type Target } from '../room.ts'
 import { maxQuestionBytes } from '../question-audio.ts'
 import { RoomGuard, roomLifetime } from './guard.ts'
+import { sameOrigin, type Site } from './hosting.ts'
 import type { Gateway } from './gateway.ts'
 import { Speech } from './speech.ts'
 import { Ideas } from './ideas.ts'
@@ -99,23 +99,16 @@ function publish(c: Conversation) {
     ...(recognition && { recognition }) })
 }
 
-export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, port?: number,
+export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, site?: Site,
   readReference?: () => Buffer) {
   const rooms = new Set<Conversation>()
   let personalUsed = false
-  function sameOrigin({ headers }: IncomingMessage) {
-    const { origin, host } = headers
-    const site = headers['sec-fetch-site']
-    if (!host || origin !== 'http://' + host || (site && site !== 'same-origin')) return false
-    const [name, number, extra] = host.split(':')
-    if (!name || extra !== undefined || (port && (number ?? '80') !== String(port))) return false
-    return name === 'localhost' || name === '127.0.0.1' || (!gateway && isIPv4(name))
-  }
+  if (site?.origin && (gateway || readReference)) throw new Error('Hosted rooms only support Practice')
   const io = new Server<ClientEvents, ServerEvents>(http, {
     serveClient: false, maxHttpBufferSize: 16_384, transports: ['websocket'],
     // A phone losing connectivity can leave the TCP connection half-open.
     pingInterval: 3000, pingTimeout: 5000,
-    allowRequest: (req, done) => done(null, sameOrigin(req)),
+    allowRequest: (req, done) => done(null, sameOrigin(req, site)),
   })
 
   function disable(c: Conversation) {
@@ -233,7 +226,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     const generation = Number(req.get('X-Generation'))
     const attempt = Number(req.get('X-Attempt'))
     const code = language.safeParse(req.get('X-Language'))
-    if (!sameOrigin(req) || !c || !speech?.live || !c.guard.room.input ||
+    if (!sameOrigin(req, site) || !c || !speech?.live || !c.guard.room.input ||
         c.guard.room.roomId !== req.get('X-Room') || c.guard.room.generation !== generation ||
         !Number.isSafeInteger(attempt) || attempt < 1 || !code.success || !req.is('audio/wav')) {
       return void res.sendStatus(403)
@@ -259,7 +252,10 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
 
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store')
-    if ((req.headers.origin && !sameOrigin(req)) || (req.method === 'POST' && (!sameOrigin(req) || !req.is('json')))) {
+    if ((req.headers.origin !== undefined || req.method === 'POST') && !sameOrigin(req, site)) {
+      return void res.sendStatus(403)
+    }
+    if (req.method === 'POST' && !req.is('json')) {
       return void res.sendStatus(403)
     }
     sweep()

@@ -4,7 +4,7 @@ import { binding, needsTranslation, outgoing, turn, verified, type Turn, type Ac
 import { clarification } from '../ideas.ts'
 import { languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
 import { originalFor, type Original, type IdeaPermission, type PersonalView, type Reply, type TranslationPermission, type VoiceMode } from '../protocol.ts'
-import type { Purpose } from '../translation.ts'
+import { practiceQuestions, type Purpose } from '../translation.ts'
 import { personalText } from '../personal.ts'
 import { copy, practiceOptions, type Words } from './copy.ts'
 import { LanguageChoice, Arrow } from './controls.tsx'
@@ -100,7 +100,7 @@ function sameQuestion(ref: QuestionRef | null | undefined, q: Question) {
 
 type Writing = {
   question?: Question; text: string; language: Language
-  microphone?: boolean; review?: 'edit' | 'sample'
+  microphone?: boolean; review?: 'edit' | 'sample'; example?: boolean
 }
 export function Family(props: Props & {
   player: Playback; waiting: Ticket | null; connected: boolean; recognition: string | undefined
@@ -132,10 +132,11 @@ export function Family(props: Props & {
     if (target.isConnected && target !== document.body && !target.matches(':disabled')) target.focus()
     else newQuestion.current?.focus()
   }, [writing])
-  function edit(q?: Question, microphone = false) {
+  function edit(q?: Question, source?: 'microphone' | 'example', text = '') {
     returnFocus.current = document.activeElement as HTMLElement
     setCancelled(false)
-    setWriting(q ? { question: q, text: q.text, language: q.language } : { text: '', language: locale, microphone })
+    setWriting(q ? { question: q, text: q.text, language: q.language }
+      : { text, language: locale, microphone: source === 'microphone', example: source === 'example' })
     void begin()
   }
   async function submit() {
@@ -178,6 +179,7 @@ export function Family(props: Props & {
         : writing ? <>
         {writing.microphone && <p role="status">{mic.cancelled}</p>}
         {writing.review && <p role="status" className="notice">{mic[writing.review]}</p>}
+        {writing.example && <p role="status" className="notice">{mic.checkExample}</p>}
         <div className="row"><label htmlFor="question">{t.prompt}</label>
           <LanguageChoice label={t.questionLanguage} value={writing.language}
             change={language => setWriting({ ...writing, language })} />
@@ -203,12 +205,21 @@ export function Family(props: Props & {
         <p>{full ? t.full : t.askHint}</p>
         <div className="choices">
           <button ref={newQuestion} className={waiting || props.playing ? 'outline' : ''} disabled={full || !canSend} onClick={() => edit()}>{t.ask}<Arrow /></button>
-          <button className="secondary" disabled={full || !canSend} onClick={() => edit(undefined, true)}>
+          <button className="secondary" disabled={full || !canSend} onClick={() => edit(undefined, 'microphone')}>
             <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true">
               <rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8" />
             </svg>{mic.voice}
           </button>
         </div>
+        {!props.live && !full && <details className="practice-questions">
+          <summary>{mic.examples}</summary>
+          <div className="stack">
+            {practiceQuestions.map(example => <button className="outline" key={example[locale]} lang={locale}
+              disabled={!canSend} onClick={() => edit(undefined, 'example', example[locale])}>
+              {example[locale]}
+            </button>)}
+          </div>
+        </details>}
       </>}
     </section>
     {!!questions.length && <section className="stack">

@@ -4,7 +4,7 @@ import { languages, stockVoice, type Language } from '../languages.ts'
 import type { Access, ClientEvents, IdeaRequest, PersonalAction, ServerEvents, Snapshot, TranslationRequest } from '../protocol.ts'
 import type { IdeaResult } from '../ideas.ts'
 import { personalLine, personalText } from '../personal.ts'
-import { at, draftId, sameBinding, type QuestionRef, type Review, type Ticket } from '../room.ts'
+import { at, draftId, sameBinding, targetOf, type QuestionRef, type Review, type Ticket } from '../room.ts'
 import { binding, initialTurn, translationFor, turn, type Action, type Turn } from '../turn.ts'
 import { practiceTranslation, type Purpose } from '../translation.ts'
 import type { Playback } from './playback.ts'
@@ -112,7 +112,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
         !ideas?.allowed || pending.current || thinking.current || speaking.current) return
     const { state } = local
     const key = binding(state)
-    if (!key || key.kind === 'message' || state.approval || state.drafts.get(key.questionId)?.text ||
+    if (!key || key.kind || state.approval || state.drafts.get(key.questionId)?.text ||
         key.questionId !== state.room.questions.at(-1)?.id) return
     const job = {
       ...at(key), questionId: key.questionId, revision: key.revision, language: state.drafts.get(key.questionId)!.language,
@@ -180,10 +180,12 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     }
     if (!view.live) return finish(practiceTranslation(words))
     const job = { ...at(key), grant: permission!.grant, attempt: ++attempt.current, target: words.target }
-    const request: TranslationRequest = purpose === 'reading'
-      ? { ...job, purpose, questionId: key.questionId!, revision: key.revision! }
-      : { ...job, purpose, source: words.source, input: words.input, ...(key.kind === 'message'
-        ? { kind: key.kind, messageId: key.messageId } : { questionId: key.questionId, revision: key.revision }) }
+    const target = targetOf(key)
+    let request: TranslationRequest
+    if (purpose === 'reading') {
+      if (target.kind === 'message') return
+      request = { ...job, ...target, purpose }
+    } else request = { ...job, ...target, purpose, source: words.source, input: words.input }
     translating.current = job
     const text = await peer.timeout(7000).volatile.emitWithAck('translate', request).catch(() => null)
     if (translating.current !== job) return
@@ -219,7 +221,8 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     cancelIdeas()
     cancelTranslation()
     const hold = local?.view.holding
-    if (hold && (action.type === 'openMessage' || action.type === 'profile' ||
+    if (hold && (action.type === 'openMessage' ||
+        (action.type === 'profile' && !local?.state.clarification) ||
         (action.type === 'discard' && action.questionId === hold.questionId) ||
         (action.type === 'reselect' && action.questionId !== hold.questionId))) {
       void changeHold(hold, false)
@@ -336,9 +339,10 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
         if (prev?.view.ideas?.grant !== view.ideas?.grant && state.ideaStatus !== 'idle') {
           state = { ...state, suggestions: [], ideaStatus: view.ideas ? 'idle' : 'unavailable' }
         }
-        const id = state.message?.id
-        const sent = id && view.replies.find(r => r.kind === 'message' && r.messageId === id)
-        if (sent && sent.kind === 'message') {
+        for (const sent of view.replies) {
+          if (sent.kind === 'reply') continue
+          if (sent.kind === 'message' ? sent.messageId !== state.message?.id
+            : sent.messageId !== state.clarification?.id || sent.originalId !== state.clarification.originalId) continue
           state = turn(state, { type: 'receipt', messageId: sent.messageId, text: sent.text,
             language: sent.language, replacement: newMessageId() })
         }
@@ -397,7 +401,16 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     await request(s => s.emitWithAck('personal', { grant, ...event }))
   }
 
-  return { local, online, failed, busy, act, request, speak, speech, changePersonal, waiting,
+  async function stopPlayback() {
+    const id = local?.view.playingId
+    const peer = socket.current
+    if (!id || !peer?.connected) return
+    player.stop(id)
+    const ok = await peer.timeout(2000).emitWithAck('stopPlayback', id).catch(() => null)
+    if (ok === null && peer.connected) peer.disconnect()
+  }
+
+  return { local, online, failed, busy, stopPlayback, act, request, speak, speech, changePersonal, waiting,
     changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }

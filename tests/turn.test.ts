@@ -111,7 +111,7 @@ test('switching Kannada to English preserves the draft and requires fresh approv
 test('late suggestions cannot replace current work, even after switching away and back', () => {
   const state = initialTurn(sunday, 'ml-IN')
   const key = binding(state)!
-  if (key.kind === 'message') throw new Error('Expected a question-bound reply')
+  if (key.kind) throw new Error('Expected a question-bound reply')
   const result = { type: 'suggestions', key, options: ['A', 'B', 'C', 'D'] } as const
   const current = turn(state, result)
   expect(current.suggestions).toEqual(['A', 'B', 'C'])

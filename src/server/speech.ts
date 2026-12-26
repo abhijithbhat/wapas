@@ -41,6 +41,8 @@ export class Speech {
 
   get playing() { return this.#job?.recipient === 'family' && this.#job.phase === 'playing' }
 
+  get playingId() { return this.playing ? this.#job?.ticket.sendId : undefined }
+
   change(event: PersonalAction & { grant: string }) {
     if (!this.personal || event.grant !== this.personal.grant || !this.live) return false
     if (event.action !== 'revoke' && this.#job && event.action !== 'stock') return false
@@ -161,7 +163,7 @@ export class Speech {
       job.phase = 'playing'
       job.until = this.#now() + 30_000
       if (role === 'participant') return
-      this.#room.replies.push(this.#room.guard.delivered(job.ticket, job.interim))
+      this.#room.guard.delivered(job.ticket, job.interim)
       job.ack(true)
     } else if (state === 'finished' && job.phase === 'playing' && role === 'participant' && this.personal) {
       const { sendId, language, draftVersion } = job.ticket

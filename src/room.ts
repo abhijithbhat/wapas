@@ -19,6 +19,7 @@ type RoomEvent =
   | (Extract<Input, { type: 'confirmed' }> & { id: string })
   | { type: 'closed' | 'interrupted' }
 
+export const maxReplies = 64
 export const maxQuestions = 32
 export const maxText = 1000
 
@@ -67,11 +68,21 @@ export type HoldChange = Stamp & QuestionRef & Readonly<{ version: number; activ
 // when the first question arrives while the message is being composed.
 export const messageIdPattern = /^m_[0-9a-f]{32}$/
 export type Target =
-  | (QuestionRef & { kind?: never; messageId?: never })
-  | { kind: 'message'; messageId: string; questionId?: never; revision?: never }
+  | (QuestionRef & { kind?: never; messageId?: never; originalId?: never })
+  | ({ messageId: string; questionId?: never; revision?: never } & (
+    | { kind: 'message'; originalId?: never }
+    | { kind: 'clarification'; originalId: string }
+  ))
+
+// Copy only the target, never the rest of a private review or translation.
+export function targetOf(key: Target): Target {
+  if (key.kind === 'clarification') return { kind: key.kind, messageId: key.messageId, originalId: key.originalId }
+  if (key.kind === 'message') return { kind: key.kind, messageId: key.messageId }
+  return { questionId: key.questionId, revision: key.revision }
+}
 
 export function draftId(target: Target) {
-  return target.kind === 'message' ? target.messageId : target.questionId
+  return target.kind ? target.messageId : target.questionId
 }
 
 // No private text in a work key. The server owns the room clock and question IDs.
@@ -86,13 +97,13 @@ export type Ticket = Review & Readonly<{ sendId: string }>
 export function current(room: Room, key: Binding): boolean {
   return !room.closed && !room.input && room.roomId === key.roomId &&
     room.generation === key.generation &&
-    (key.kind === 'message' ? messageIdPattern.test(key.messageId)
+    (key.kind ? messageIdPattern.test(key.messageId) && (key.kind !== 'clarification' || !!key.originalId)
       : room.questions.some(q => q.id === key.questionId && q.revision === key.revision))
 }
 
 export function sameBinding(a: Binding, b: Binding): boolean {
   return a.roomId === b.roomId && a.generation === b.generation &&
-    a.kind === b.kind && a.messageId === b.messageId &&
+    a.kind === b.kind && a.messageId === b.messageId && a.originalId === b.originalId &&
     a.questionId === b.questionId && a.revision === b.revision &&
     a.draftVersion === b.draftVersion && a.language === b.language && a.voice === b.voice
 }

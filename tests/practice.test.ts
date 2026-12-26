@@ -900,3 +900,92 @@ for (const action of ['revoke', 'input', 'cancel', 'off', 'disconnect']) test(
     pending.resolve(Response.json({ source_language_code: 'kn-IN', translated_text: 'Shall I come on Sunday?' }))
     expect(send).toHaveBeenCalledTimes(1)
   })
+
+test('only the delivering room and participant can clarify, including across retries and reconnects', async ctx => {
+  const provider = vi.fn<typeof fetch>()
+  const { participant, family, room, review, access, connect, advance, post } = await paired(ctx, provider)
+  const original = { ...at(room), kind: 'message', messageId: 'm_' + '1'.repeat(32),
+    draftVersion: 1, text: 'The train leaves at five.', language: 'en-IN' } as const
+  const first = snapshot(family)
+  expect(await participant.emitWithAck('send', original)).toBe(true)
+  const delivered = (await first).replies[0]!
+  const clarify = { ...original, kind: 'clarification', messageId: 'm_' + '2'.repeat(32),
+    originalId: delivered.sendId, draftVersion: 2, text: 'I meant five in the morning.' } as const
+  const other: Access = await (await post('rooms', {})).json()
+  const stranger = connect(other.session)
+  const empty = await snapshot(stranger)
+  const joined: Access = await (await post('join', { invite: empty.invite!.token })).json()
+  const guest = connect(joined.session)
+  const foreign = await snapshot(guest)
+  expect(await stranger.emitWithAck('send', { ...clarify, ...at(foreign.room) })).toBe(false)
+  expect(await family.emitWithAck('send', clarify)).toBe(false)
+  for (const patch of [
+    { originalId: undefined }, { originalId: review.questionId }, { originalId: original.messageId },
+    { messageId: original.messageId }, { roomId: foreign.room.roomId }, { interim: true },
+    { questionId: review.questionId, revision: 1 }, { recipient: 'other' }, { source: room.questions[0] },
+  ]) expect(await participant.emitWithAck('send', { ...clarify, ...patch } as never)).toBe(false)
+  const accepted = snapshot(family)
+  expect(await participant.emitWithAck('send', clarify)).toBe(true)
+  const after = await accepted
+  expect(after.replies).toEqual([delivered, {
+    kind: 'clarification', sendId: expect.any(String), messageId: clarify.messageId,
+    originalId: delivered.sendId, text: clarify.text, language: clarify.language,
+  }])
+  expect(after.replies[1]!.sendId).not.toBe(delivered.sendId)
+  expect(after.room).toEqual(room)
+  expect(await participant.emitWithAck('send', { ...clarify, draftVersion: 3 })).toBe(false)
+  expect(await participant.emitWithAck('send', { ...clarify, draftVersion: 4,
+    messageId: 'm_' + '3'.repeat(32), originalId: after.replies[1]!.sendId })).toBe(false)
+  const offline = snapshot(family)
+  participant.disconnect()
+  await offline
+  const resumed = connect(access.session)
+  const fresh = await snapshot(resumed)
+  expect(fresh.replies).toEqual(after.replies)
+  expect(await resumed.emitWithAck('send', { ...clarify, ...at(fresh.room), draftVersion: 5 })).toBe(false)
+  const expired = ended(resumed)
+  advance(roomLifetime)
+  expect(await ended(connect(access.session))).toBe('expired')
+  expect(await expired).toBe('expired')
+  expect(provider).not.toHaveBeenCalled()
+})
+
+test('a corrected source invalidates synthesis and stale sends but its original question stays linked', async ctx => {
+  const ready = deferred<Response>()
+  const called = deferred<void>()
+  const provider = vi.fn(async () => { called.resolve(); return ready.promise })
+  const { participant, family, room, review, enable } = await paired(ctx, provider)
+  const sent = snapshot(family)
+  const text = { ...at(room), questionId: review.questionId, revision: 1, draftVersion: 1,
+    language: review.language, text: review.text }
+  expect(await participant.emitWithAck('send', text)).toBe(true)
+  const original = (await sent).replies[0]!
+  const live = snapshot(family)
+  expect(enable()).toContain('Live')
+  await live
+  const correction = { ...at(room), kind: 'clarification', originalId: original.sendId,
+    messageId: 'm_' + 'a'.repeat(32), draftVersion: 2, language: review.language, text: 'ഞായറാഴ്ച രാവിലെ വരൂ.' } as const
+  const clip = vi.fn()
+  family.on('clip', clip)
+  const voice = { ...correction, voice: review.voice, interim: false }
+  expect(await family.emitWithAck('speak', voice)).toBe(false)
+  expect(await participant.emitWithAck('speak', { ...voice, originalId: review.questionId })).toBe(false)
+  expect(provider).not.toHaveBeenCalled()
+  const speaking = participant.emitWithAck('speak', voice)
+  await called.promise
+  const corrected = snapshot(family)
+  expect(await family.emitWithAck('input', { ...at(room), type: 'corrected', id: review.questionId, revision: 1,
+    language: 'kn-IN', text: 'ಸೋಮವಾರ ಬರಲಾ?' })).toBe(true)
+  const changed = await corrected
+  expect(await speaking).toBe(false)
+  ready.resolve(success())
+  expect(await participant.emitWithAck('send', correction)).toBe(false)
+  const accepted = snapshot(family)
+  expect(await participant.emitWithAck('send', { ...correction, ...at(changed.room), draftVersion: 3 })).toBe(true)
+  const after = await accepted
+  expect(after.replies[0]).toMatchObject({ kind: 'reply', source: room.questions[0] })
+  expect(after.replies[1]).toMatchObject({ kind: 'clarification', originalId: original.sendId })
+  expect(after.room.questions[0]?.revision).toBe(2)
+  expect(clip).not.toHaveBeenCalled()
+  expect(provider).toHaveBeenCalledTimes(1)
+})

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import {
-  advance, current, maxText, newRoom, sameBinding, sameTicket,
-  type Binding, type HoldChange, type Input, type QuestionRef, type Review, type Room, type Ticket,
+  advance, current, maxReplies, maxText, newRoom, sameBinding, sameTicket,
+  type Binding, type HoldChange, type Input, type QuestionRef, type Review, type Room, type Target, type Ticket,
 } from '../room.ts'
-import type { Reply } from '../protocol.ts'
+import { originalFor, type Reply } from '../protocol.ts'
 
 export const roomLifetime = 20 * 60 * 1000
 
@@ -12,6 +12,7 @@ export class RoomGuard {
   #room = newRoom(randomUUID())
   #now: () => number
   #expires: number
+  #replies: Reply[] = []
   #version = -1
   #holding: QuestionRef | null = null
   #holdVersion = 0
@@ -59,6 +60,7 @@ export class RoomGuard {
   #advance(next: Room) {
     if (next === this.#room) return
     this.#room = next
+    if (next.closed) this.#replies.length = 0
     if (this.#holding && !next.questions.some(q =>
       q.id === this.#holding?.questionId && q.revision === this.#holding.revision)) this.releaseHold()
     // A resumed participant may have reloaded. Old versions cannot cross a generation.
@@ -73,19 +75,40 @@ export class RoomGuard {
     this.#advance(advance(this.room, command))
   }
 
+  get replies(): readonly Reply[] { return this.#replies }
+
+  // The two seats are fixed until close. Only this room's participant can
+  // deliver to its one family seat. Never trust a client-supplied quote or role.
+  canAnswer(target: Target) {
+    if (this.room.closed || this.#replies.length >= maxReplies) return false
+    if (target.kind) {
+      if (target.kind === 'clarification' && !originalFor(this.#replies, target.originalId)) return false
+      return !this.#replies.some(r => r.kind !== 'reply' && r.messageId === target.messageId)
+    }
+    return !this.#replies.some(r => r.kind === 'reply' && !r.interim &&
+      r.source.id === target.questionId && r.source.revision === target.revision)
+  }
+
   // Called only when text is accepted or the family confirms playback started.
-  delivered(ticket: Ticket, interim: boolean): Reply {
+  delivered(ticket: Ticket, interim: boolean) {
     const { sendId, text, language, voice } = ticket
     const item = { sendId, text, language, ...(voice !== 'text' && { voice }) }
+    if (ticket.kind === 'clarification') {
+      this.#replies.push({ ...item, kind: ticket.kind, messageId: ticket.messageId, originalId: ticket.originalId })
+      return
+    }
     this.releaseHold()
-    if (ticket.kind === 'message') return { ...item, kind: 'message', messageId: ticket.messageId }
-    const source = this.#room.questions.find(q => q.id === ticket.questionId && q.revision === ticket.revision)!
-    return { ...item, kind: 'reply', source, interim }
+    if (ticket.kind === 'message') {
+      this.#replies.push({ ...item, kind: 'message', messageId: ticket.messageId })
+    } else {
+      const source = this.#room.questions.find(q => q.id === ticket.questionId && q.revision === ticket.revision)!
+      this.#replies.push({ ...item, kind: 'reply', source, interim })
+    }
   }
 
   // Only the participant can change the text-free work key. Reject out-of-order edits.
   track(key: Binding): boolean {
-    if (!current(this.room, key) || key.draftVersion <= this.#version) return false
+    if (!current(this.room, key) || !this.canAnswer(key) || key.draftVersion <= this.#version) return false
     this.#version = key.draftVersion
     this.#key = key
     this.#send = null

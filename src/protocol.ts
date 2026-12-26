@@ -22,7 +22,14 @@ export type SpeakRequest = Review & { interim: boolean; preview?: boolean | unde
 export type Reply = Pick<Review, 'language' | 'text'> & { sendId: string; voice?: string } & (
   | { kind: 'reply'; source: Question; interim: boolean }
   | { kind: 'message'; messageId: string }
+  | { kind: 'clarification'; messageId: string; originalId: string }
 )
+export type Original = Exclude<Reply, { kind: 'clarification' }>
+
+export function originalFor(history: readonly Reply[], id: string) {
+  return history.find((r): r is Original => r.kind !== 'clarification' && r.sendId === id)
+}
+
 export type Snapshot = {
   room: Room
   role: Role
@@ -39,6 +46,7 @@ export type Snapshot = {
   translation?: TranslationPermission
   operatorCode: string | null
   playing: boolean
+  playingId?: string
   voiceMode: VoiceMode
   personal?: PersonalView
 }
@@ -48,7 +56,7 @@ export type TranslationPermission = { grant: string; allowed: boolean }
 export type TranslationRequest = Pick<Room, 'roomId' | 'generation'> & {
   grant: string; attempt: number; target: Language
 } & (
-  | (QuestionRef & { purpose: 'reading' })
+  | (Exclude<Target, { kind: 'message' }> & { purpose: 'reading' })
   | (Target & { purpose: 'spoken'; source: Language; input: string })
 )
 export type IdeaRequest = QuestionRef & Pick<Room, 'roomId' | 'generation'> & {
@@ -68,6 +76,7 @@ export interface ClientEvents {
   personal: (event: PersonalAction & { grant: string }, reply: Ack) => void
   speak: (review: SpeakRequest, reply: Ack) => void
   cancelSpeech: (version: number) => void
+  stopPlayback: (sendId: string, reply: Ack) => void
   play: (sendId: string, reply: Ack) => void
   playback: (sendId: string, state: 'started' | 'finished' | 'failed') => void
   command: (action: Command, reply: Ack) => void

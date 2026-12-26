@@ -1,5 +1,52 @@
 # Wapas status
 
+## Stage 07A · Correct Me
+
+**Local verification only.** Practice and injected provider fixtures, with two independent browser contexts. No live requests, personal recordings, new dependencies or additional spend (₹0).
+
+### What changed
+
+- A participant can add a **Clarification** to a delivered reply or independent message. Both screens keep the original in place and show a link to it, including the question as it was answered. The family’s **Correct** action still edits a question separately.
+- A clarification gets a fresh delivery ID. The room checks the active participant and family seats, generation, original delivery ID and single-use message ID. Only text accepted by the server and speech whose playback started enter the existing 64-delivery history. Clarifications cannot themselves be targets. The room expires after 20 minutes. After expiry the participant can explicitly create a fresh room to send a separate message.
+- The private editor preserves other drafts and an unrelated hold. It offers the existing language, phrase and voice controls without guessed wording. The original question can be translated for reading with family permission. A translated outgoing message needs fresh checks. Only **Send text** or **Speak** initiates delivery.
+- New input, a source correction or reconnect pauses the clarification for review. Reconnect still clears the hold and Live permission. Both devices can stop active family playback. Stopping cannot undo speech already heard. History contains no replay control.
+
+### Evidence
+
+| Local check | Final result |
+| --- | --- |
+| `npm test` | 202 passed in 11 files |
+| `npm run test:e2e` | 87 passed in Chromium, including 11 Correct Me scenarios |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e` | 87 passed in WebKit |
+| `npm run typecheck`, `npm run lint`, `npm run build` | All passed |
+| `git diff --check` | Passed |
+
+The two initial browser tests failed at the missing **Correct Me** action before implementation. The Sunday/Monday exchange and a separate library-books example then passed three consecutive Chromium runs. Both kept the pending draft and hold, and double activation produced one linked delivery. Browser checks examined incoming family socket frames for private text. A deliberately invalid target failed and preserved the editor for explicit retry.
+
+The new tests exercise all nine interface language pairs at 320 CSS pixels and 200% text, all six direct Practice translation directions and same-language bypass. They also cover IME input, keyboard focus, cancellation, a corrected source, delayed translation and speech, an independent message, voice revocation, audio stop, retry, reconnect and expiry. Socket tests reject cross-room, wrong-role, missing, nested and stale targets. An additional local Chromium check switched between two profile workspaces while a reply was held. The shortcut and clarification drafts stayed separate, the hold remained visible and the family socket received none of the private words. Inspected the English editor and Malayalam family view at phone width.
+
+### Next manual check
+
+Use two real devices in Practice. Answer a Sunday question, then leave a Monday reply unfinished with **Hold my turn** active. Choose the earlier reply, write a clarification and cancel once. Reopen it and send deliberately. Check that both people can identify the original, only one clarification appears and Monday stays pending with the private words intact.
+
+| Interface | Participant action | Example wording for review |
+| --- | --- | --- |
+| ಕನ್ನಡ | ನನ್ನ ಮಾತನ್ನು ತಿದ್ದುತ್ತೇನೆ | ನಾನು ಹೇಳಿದ್ದು ಭಾನುವಾರ, ಸೋಮವಾರ ಅಲ್ಲ. |
+| മലയാളം | എന്റെ വാക്കുകൾ തിരുത്താം | ഞാൻ ഉദ്ദേശിച്ചത് ഞായറാഴ്ചയാണ്, തിങ്കളാഴ്ചയല്ല. |
+| English | Correct Me | I meant Sunday, not Monday. |
+
+Native-speaker review, physical phone keyboards, VoiceOver and TalkBack, real audio output and live provider behavior remain unverified for this stage. Drafts are tab memory only and do not survive a full page reload.
+
+## Hackathon checkpoint 2 · Live translation recording
+
+**One live request succeeded.** After the owner confirmed the Indus allowance, the existing local operator enabled translation in one paired room. The family opted into playback and explicitly allowed question translation. Two isolated Chromium sessions used the real app. The family confirmed the synthetic Kannada question “ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?” The participant selected English and pressed **Translate** once.
+
+The Stage 07 gateway sent one direct `POST /translate` to Sarvam Translate (`sarvam-translate:v1`, `kn-IN` → `en-IN`). The transport reported HTTP 200. The private acknowledgement matched the unedited preview “Dad, can I come on Sunday?” The browser measured 916 ms from request to acknowledgement in this session. The original stayed visible. **Hold my turn** appeared on the family side without sending a reply. No retries, speech, additional model requests or top-ups. Live was disabled and the room ended. The gateway reserved one estimated credit. Actual billing remains unverified.
+
+**Export.** The 15.000-second silent MP4 contains 450 H.264 frames at 1920 × 1080 and 30 fps. The 2,339,439-byte Desktop copy matched the render. FFmpeg decoded the complete video. Apple AVFoundation reported it playable and decoded five samples including the last frame. Inspected the Kannada text, English preview, processing state, controls and privacy across the edit. Captions, pointer emphasis and a close-up were added to the captured screens. The loading state and returned words came from Wapas.
+
+**Scope.** Only Kannada → English was exercised live. English → Kannada and both directions involving Malayalam still have fixture coverage only. One result does not establish general translation quality. The next manual check is to review the exported file at phone size and privately reconcile the single request in Indus. Nothing was uploaded.
+
 ## Stage 07 · Translation review and family phrases
 
 **Implemented locally.** Practice uses a small set of labelled examples and manual editing. All provider and speech tests used fixtures. Additional spend was ₹0. No live requests, human language review, personal recordings or new dependencies. See the [trilingual Practice guide and participant checklist](TRANSLATION.md).

@@ -13,12 +13,15 @@ import './style.css'
 type Exit = 'expired' | 'ended' | 'left'
 
 function Room({ access, locale, end, player, header }: {
-  access: Access; locale: Language; end: (reason: Exit) => void
+  access: Access; locale: Language; end: (reason: Exit, hasHistory: boolean) => void
   player: Playback; header: (live: boolean) => React.ReactNode
 }) {
   const { local, online, busy, act, request, retry, failed, speak, speech, changePersonal, waiting,
-    changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation } =
-    useRoom(access, locale, end, player)
+    changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation, stopPlayback } =
+    useRoom(access, locale, finish, player)
+  function finish(reason: Exit) {
+    end(reason, local?.view.role === 'participant' && !!local.view.replies.length)
+  }
   const [confirm, setConfirm] = useState(false)
   const t = copy[locale]
   function command(action: Command) {
@@ -51,6 +54,10 @@ function Room({ access, locale, end, player, header }: {
       </div>
       {live && <VoiceBar key={props.personal?.grant} t={t} personal={props.personal} mode={props.mode}
         change={changePersonal} busy={busy || speech === 'checking' || speech === 'pending' || props.playing} />}
+      {local.view.playingId && <div className="row notice playback">
+        <button onClick={stopPlayback}>{t.stopAudio}</button>
+        <small>{t.recall}</small>
+      </div>}
       {confirm && <section className="panel stack" role="alert">
         <p>{t.confirmEnd}</p>
         <div className="row">
@@ -78,6 +85,7 @@ function App() {
   const [page, setPage] = useState(launch)
   const [working, setWorking] = useState(false)
   const [listen, setListen] = useState(false)
+  const [expiredHistory, setExpiredHistory] = useState(false)
   const [player] = useState(() => new Playback())
   const [message, setMessage] = useState<Exit | 'invalid' | 'unavailable' | null>(null)
   const { locale, access, invite } = page
@@ -109,7 +117,8 @@ function App() {
     }
   }
 
-  function end(reason: Exit) {
+  function end(reason: Exit, hasHistory: boolean) {
+    setExpiredHistory(reason === 'expired' && hasHistory)
     remember(null, locale)
     setListen(false)
     setPage({ access: null, invite: null, locale })
@@ -136,6 +145,10 @@ function App() {
     {message && message !== 'unavailable' ? <main className="room">
         <section className="center panel">
           <h1 role="status">{message === 'ended' ? t.closed : t[message]}</h1>
+          {message === 'expired' && expiredHistory && <>
+            <p>{t.expiredOriginal}</p>
+            <button disabled={working} onClick={start}>{t.startSeparate}</button>
+          </>}
           <button onClick={() => setMessage(null)}>{t.home}</button>
         </section>
       </main>

@@ -19,7 +19,17 @@ type Draft = Readonly<{
 // Stock preferences follow the language. A non-stock selection is pinned in
 // memory across languages and questions until an explicit voice change.
 type VoiceChoice = Readonly<{ stock: SpeakerPreferences; pinned: string | null }>
+type Clarification = {
+  id: string
+  originalId: string
+  submitted?: Draft
+  source: Question | null
+  returnTo: string | null
+  reading: Preview | null
+  preview: Preview | null
+}
 type Workspace = {
+  clarification: Clarification | null
   message: { id: string; returnTo: string | null } | null
   drafts: ReadonlyMap<string, Draft>
 }
@@ -31,6 +41,7 @@ export type Turn = Readonly<{
   locale: Language
   voices: VoiceChoice
   selected: string | null
+  clarification: Workspace['clarification']
   message: Workspace['message']
   drafts: Workspace['drafts']
   profiles: readonly Profile[]
@@ -49,6 +60,8 @@ export type Turn = Readonly<{
 export type Action =
   | { type: 'room'; room: Room }
   | { type: 'openMessage'; id: string }
+  | { type: 'openClarification'; id: string; originalId: string; source: Question | null }
+  | { type: 'resumeClarification' | 'cancelClarification' }
   | { type: 'cancelMessage' }
   | { type: 'receipt'; messageId: string; text: string; language: Language; replacement: string }
   | { type: 'select'; questionId: string; text: string; interim?: boolean; ideaKey?: Binding }
@@ -92,7 +105,7 @@ function resolve(draft: Draft, state: Turn, mode: Language | 'auto'): Draft {
 export function initialTurn(room: Room, locale: Language, speakers: SpeakerPreferences = {}): Turn {
   const voices = { stock: speakers, pinned: null }
   return {
-    room, locale, voices, message: null, selected: room.questions.at(-1)?.id ?? null,
+    room, locale, voices, message: null, clarification: null, selected: room.questions.at(-1)?.id ?? null,
     drafts: new Map(room.questions.map(q => [q.id, blank(locale, voices)])),
     profiles: [], profile: null, parked: new Map(), reading: null, preview: null, checked: [],
     draftVersion: 0, approval: null, suggestions: [], ideaStatus: 'idle',
@@ -105,6 +118,9 @@ export function binding(state: Turn): Binding | null {
   const draft = selected && state.drafts.get(selected)
   if (room.closed || room.input || !draft || !selected) return null
   const key = { ...at(room), draftVersion, language: draft.spoken ?? draft.language, voice: draft.voice }
+  if (selected === state.clarification?.id) {
+    return { ...key, kind: 'clarification', messageId: selected, originalId: state.clarification.originalId }
+  }
   if (selected === state.message?.id) return { ...key, kind: 'message', messageId: selected }
   return question ? { ...key, questionId: question.id, revision: question.revision } : null
 }
@@ -121,11 +137,16 @@ export function verified(state: Turn) {
   return !!state.preview?.text.trim() && checks.every(item => state.checked.includes(item))
 }
 
+export function readingQuestion(state: Turn) {
+  return state.selected === state.clarification?.id ? state.clarification.source
+    : state.room.questions.find(q => q.id === state.selected)
+}
+
 export function translationFor(state: Turn, purpose: Purpose): Translation | null {
   const key = binding(state)
   if (!key) return null
   const draft = state.drafts.get(draftId(key))!
-  const original = purpose === 'reading' ? state.room.questions.find(q => q.id === key.questionId) : draft
+  const original = purpose === 'reading' ? readingQuestion(state) : draft
   const target = purpose === 'reading' ? state.reading?.language : draft.spoken
   if (!original?.text.trim() || !target || !direct(original.language, target)) return null
   return { input: original.text, source: original.language, target }
@@ -137,7 +158,12 @@ function approve(state: Turn): Turn {
   if (!draft?.text.trim() || (needsTranslation(draft) && (!verified(state) ||
       state.preview?.language !== draft.spoken))) return state
   const text = outgoing(state, draft)
-  return key && text?.trim() ? { ...state, approval: { ...key, text } } : state
+  if (!key || !text.trim()) return state
+  // Only retain the source draft identity for reconciliation. A translation
+  // is dropped on interruption, so it cannot be compared after reconnect.
+  const clarification = key.kind === 'clarification' && state.clarification
+    ? { ...state.clarification, submitted: draft } : state.clarification
+  return { ...state, clarification, approval: { ...key, text } }
 }
 
 // Changing the active person parks the original drafts only. Previews and
@@ -155,7 +181,8 @@ function changeProfile(state: Turn, { index, save }: Extract<Action, { type: 'pr
   if (index === state.profile) return { ...state, profiles }
   if (index !== null && !profiles[index]) return state
   const parked = new Map(state.parked)
-  parked.set(state.profile, { drafts: state.drafts, message: state.message })
+  parked.set(state.profile, { drafts: state.drafts, message: state.message,
+    clarification: interrupted(state.clarification) })
   const workspace = parked.get(index)
   parked.delete(index)
   const drafts = new Map(workspace?.drafts)
@@ -163,8 +190,34 @@ function changeProfile(state: Turn, { index, save }: Extract<Action, { type: 'pr
     if (!drafts.has(id)) drafts.set(id, blank(state.locale, state.voices))
   }
   const message = workspace?.message ? { ...workspace.message, returnTo: null } : null
-  const selected = state.selected === state.message?.id ? message?.id ?? null : state.selected
-  return { ...state, profiles, profile: index, parked, drafts, selected, message }
+  const selected = state.selected === state.clarification?.id ? null
+    : state.selected === state.message?.id ? message?.id ?? null : state.selected
+  return { ...state, profiles, profile: index, parked, drafts, selected, message,
+    clarification: workspace?.clarification ?? null }
+}
+
+function interrupted(value: Clarification | null) {
+  return value && { ...value, returnTo: null, reading: null, preview: null }
+}
+
+// Park only participant edits. A generated preview, pending job or approval
+// cannot become current again when the participant returns to the old editor.
+function clarify(state: Turn, target: Pick<Clarification, 'id' | 'originalId' | 'source'>): Turn {
+  const drafts = new Map(state.drafts)
+  if (!drafts.has(target.id)) drafts.set(target.id, blank(state.locale, state.voices))
+  const clarification = { ...target, returnTo: state.selected,
+    reading: state.reading?.origin === 'manual' ? state.reading : null,
+    preview: state.preview?.origin === 'manual' ? state.preview : null }
+  return { ...state, drafts, clarification, selected: target.id, reading: null, preview: null, checked: [] }
+}
+
+function closeClarification(state: Turn): Turn {
+  const clarification = state.clarification!
+  const drafts = new Map(state.drafts)
+  drafts.delete(clarification.id)
+  if (state.selected !== clarification.id) return { ...state, drafts, clarification: null }
+  const { returnTo, reading, preview } = clarification
+  return { ...state, drafts, selected: returnTo, reading, preview, clarification: null }
 }
 
 function unavailable(p: Preview | null): Preview | null {
@@ -175,7 +228,7 @@ export function turn(state: Turn, action: Action): Turn {
   if (state.room.closed) return state
   if (action.type === 'suggestions' || (action.type === 'select' && action.ideaKey)) {
     const key = binding(state)
-    if (!key || key.kind === 'message' || state.approval || state.drafts.get(key.questionId)?.text ||
+    if (!key || key.kind || state.approval || state.drafts.get(key.questionId)?.text ||
         state.room.questions.at(-1)?.id !== key.questionId) return state
     if (action.type === 'suggestions') {
       if (!sameBinding(key, action.key)) return state
@@ -198,6 +251,7 @@ export function turn(state: Turn, action: Action): Turn {
     const key = binding(state)
     if (!key || !sameBinding(key, action.review) ||
         outgoing(state, state.drafts.get(draftId(key))!) !== action.review.text) return state
+    if (key.kind === 'clarification') return closeClarification(next)
     const drafts = new Map(state.drafts)
     if (key.kind === 'message') {
       drafts.delete(key.messageId)
@@ -215,9 +269,10 @@ export function turn(state: Turn, action: Action): Turn {
       if (!drafts.has(id)) drafts.set(id, blank(state.locale, state.voices))
     }
     // Never redirect typing to a second question. Returning requires a deliberate choice.
-    const first = !state.message && state.room.questions.length === 0 && !room.input
+    const first = !state.clarification && !state.message && state.room.questions.length === 0 && !room.input
     const message = state.message && { ...state.message, returnTo: null }
-    return { ...next, room, drafts, message, reading: null, selected: first ? room.questions[0]?.id ?? null : null }
+    return { ...next, room, drafts, message, reading: null, clarification: interrupted(state.clarification),
+      selected: first ? room.questions[0]?.id ?? null : null }
   }
   if (action.type === 'locale') {
     const drafts = new Map(state.drafts)
@@ -226,7 +281,21 @@ export function turn(state: Turn, action: Action): Turn {
     }
     return { ...next, locale: action.language, drafts }
   }
+  const editingClarification = state.selected === state.clarification?.id
+  if (action.type === 'openClarification') {
+    const { id, originalId, source } = action
+    if (state.room.input || state.clarification || !originalId || !messageIdPattern.test(id) || state.drafts.has(id)) return state
+    return clarify({ ...next, preview: state.preview }, { id, originalId, source })
+  }
+  if (action.type === 'resumeClarification') {
+    if (state.room.input || !state.clarification || editingClarification) return state
+    return clarify({ ...next, preview: state.preview }, state.clarification)
+  }
+  if (action.type === 'cancelClarification') {
+    return state.clarification ? closeClarification(editingClarification ? next : state) : state
+  }
   if (action.type === 'openMessage') {
+    if (editingClarification) return state
     const { id } = action
     if (!messageIdPattern.test(id) || state.selected === id ||
         (state.message ? state.message.id !== id : state.drafts.has(id))) return state
@@ -235,7 +304,7 @@ export function turn(state: Turn, action: Action): Turn {
     return { ...next, drafts, reading: null, selected: id, message: { id, returnTo: state.selected } }
   }
   if (action.type === 'cancelMessage') {
-    if (!state.message) return state
+    if (!state.message || editingClarification) return state
     const drafts = new Map(state.drafts)
     drafts.delete(state.message.id)
     const selected = state.selected === state.message.id ? state.message.returnTo : state.selected
@@ -245,6 +314,21 @@ export function turn(state: Turn, action: Action): Turn {
   // Retire that ID even on reconnect. Never erase edits made in the meantime.
   if (action.type === 'receipt') {
     const { messageId, replacement } = action
+    const correction = state.clarification
+    if (correction?.id === messageId) {
+      const draft = state.drafts.get(messageId)!
+      const editing = state.selected === messageId
+      const matches = editing ? outgoing(state, draft) === action.text
+        : needsTranslation(draft) ? draft === correction.submitted : draft.text === action.text
+      if (matches && (draft.spoken ?? draft.language) === action.language) {
+        return closeClarification(editing ? next : state)
+      }
+      const drafts = new Map(state.drafts)
+      drafts.delete(messageId)
+      drafts.set(replacement, draft)
+      return { ...(editing ? next : state), drafts, clarification: { ...correction, id: replacement },
+        selected: editing ? replacement : state.selected }
+    }
     if (state.message?.id !== messageId) return state
     const drafts = new Map(state.drafts)
     const draft = drafts.get(messageId)!
@@ -259,7 +343,8 @@ export function turn(state: Turn, action: Action): Turn {
   if (state.room.input && state.selected !== state.message?.id) return state
   if (action.type === 'approve') return state.approval ? state : approve({ ...next, preview: state.preview, checked: state.checked })
 
-  if ('questionId' in action && (action.questionId === state.message?.id || state.room.input)) return state
+  if ('questionId' in action && (editingClarification || action.questionId === state.clarification?.id ||
+      action.questionId === state.message?.id || state.room.input)) return state
   const id = 'questionId' in action ? action.questionId : state.selected
   const draft = id && state.drafts.get(id)
   if (!id || !draft) return state
@@ -268,7 +353,7 @@ export function turn(state: Turn, action: Action): Turn {
   }
 
   if (action.type === 'reading') {
-    const question = state.room.questions.find(q => q.id === id)
+    const question = readingQuestion(state)
     if (!question) return state
     return { ...next, reading: action.language && action.language !== question.language
       ? { language: action.language, text: '', origin: 'manual' } : null }
@@ -333,6 +418,7 @@ export function turn(state: Turn, action: Action): Turn {
         ? { stock: { ...stock, [language]: action.voice }, pinned: null }
         : { stock, pinned: action.voice }
       for (const [key, entry] of drafts) {
+        if (key !== id && (editingClarification || key === state.clarification?.id)) continue
         // A speaker picked for a separate message must not rewrite a parked reply.
         if (entry.text && key !== id && (key === state.message?.id || id === state.message?.id)) continue
         const voice = preferredVoice(entry.spoken ?? entry.language, next.voices)

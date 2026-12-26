@@ -5,7 +5,8 @@ import express, { type Express, type ErrorRequestHandler } from 'express'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
 import { languages } from '../languages.ts'
-import type { ClientEvents, Invite, Reply, Role, ServerEvents, TranslationPermission } from '../protocol.ts'
+import type { ClientEvents, Invite, Role, ServerEvents, TranslationPermission } from '../protocol.ts'
+import { originalFor } from '../protocol.ts'
 import { maxText, messageIdPattern, type Target } from '../room.ts'
 import { maxQuestionBytes } from '../question-audio.ts'
 import { RoomGuard, roomLifetime } from './guard.ts'
@@ -29,21 +30,24 @@ const ideaAttempt = z.strictObject({ grant: z.uuid(), attempt: z.int().positive(
 const ideaRequest = ideaAttempt.extend({ ...stamp, ...question, language })
 const translation = ideaAttempt.extend({ ...stamp, target: language })
 const outgoing = translation.extend({ purpose: z.literal('spoken'), source: language, input: text })
+const independent = { kind: z.literal('message'), messageId: z.string().regex(messageIdPattern) }
+const clarification = { ...independent, kind: z.literal('clarification'), originalId: z.uuid() }
 const translationRequest = z.union([
   translation.extend({ ...question, purpose: z.literal('reading') }),
+  translation.extend({ ...clarification, purpose: z.literal('reading') }),
   outgoing.extend(question),
-  outgoing.extend({ kind: z.literal('message'), messageId: z.string().regex(messageIdPattern) }),
+  outgoing.extend(independent),
+  outgoing.extend(clarification),
 ])
 const hold = z.strictObject({ ...stamp, ...question, version: z.int().nonnegative(), active: z.boolean() })
 const common = { ...stamp, draftVersion: z.int().nonnegative(), language, text }
 const answer = z.strictObject({ ...common, ...question, interim: z.boolean().default(false) })
-const message = z.strictObject({
-  ...common, kind: z.literal('message'), messageId: z.string().regex(messageIdPattern),
-  interim: z.literal(false).default(false),
-})
+const standalone = z.strictObject({ ...common, interim: z.literal(false).default(false) })
+const message = standalone.extend(independent)
+const clarify = standalone.extend(clarification)
 const voice = { voice: z.string().max(48), preview: z.boolean().optional(), grant: z.uuid().optional() }
-const send = z.union([answer, message])
-const speak = z.union([answer.extend(voice), message.extend(voice)])
+const send = z.union([answer, message, clarify])
+const speak = z.union([answer.extend(voice), message.extend(voice), clarify.extend(voice)])
 const personal = z.discriminatedUnion('action', [
   z.strictObject({ grant: z.uuid(), action: z.literal('consent'), ownVoice: z.literal(true) }),
   z.strictObject({ grant: z.uuid(), action: z.enum(['revoke', 'stock']) }),
@@ -62,7 +66,6 @@ export type Conversation = {
   invite: Invite | null
   expiresAt: number
   guard: RoomGuard
-  replies: Reply[]
   optIn: boolean
   code: string | null
   speech: Speech | null
@@ -81,11 +84,12 @@ function publish(c: Conversation) {
   if (room.closed) return
   const owner = c.speech?.personal
   const shared = {
-    room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.replies,
+    room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.guard.replies,
     holding: c.guard.holding, holdVersion: c.guard.holdVersion,
     ...(c.ideas && { ideas: c.ideas.permission }),
     ...(c.translation && { translation: c.translation.permission }),
     live: !!c.speech?.live, playing: !!c.speech?.playing,
+    ...(c.speech?.playingId && { playingId: c.speech.playingId }),
     voiceMode: owner?.mode ?? 'stock' as const,
   }
   c.participant.socket?.emit('snapshot', { ...shared, role: 'participant', invite: c.invite, operatorCode: c.code,
@@ -185,7 +189,6 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     disable(c)
     c.guard.change({ type: 'closed' })
     c.invite = null
-    c.replies.length = 0
     for (const seat of [c.participant, c.family]) {
       if (!seat) continue
       const socket = seat.socket
@@ -271,7 +274,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     const participant = { session: token(), socket: null }
     rooms.add({
       guard: new RoomGuard(now), participant, family: null, invite: issue(expiresAt), expiresAt,
-      replies: [], optIn: false, code: null, speech: null, ideas: null, translation: null,
+      optIn: false, code: null, speech: null, ideas: null, translation: null,
     })
     res.status(201).json({ session: participant.session, expiresAt })
   })
@@ -333,10 +336,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       update(c)
     })
     const canAnswer = (review: Target) =>
-      role === 'participant' && c.family?.socket?.connected && c.replies.length < 64 &&
-      !c.replies.some(r => r.kind === 'message'
-        ? r.messageId === review.messageId
-        : !r.interim && r.source.id === review.questionId && r.source.revision === review.revision)
+      role === 'participant' && c.family?.socket?.connected && guard.canAnswer(review)
     socket.on('allowTranslation', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const result = permission.safeParse(raw)
@@ -364,8 +364,11 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const event = parsed.data
       if (room.roomId !== event.roomId || room.generation !== event.generation ||
           event.grant !== lease.permission.grant || event.attempt <= lease.last) return ack(null)
-      const q = 'questionId' in event && room.questions.find(q => q.id === event.questionId && q.revision === event.revision)
-      if (!q && !('kind' in event && event.kind === 'message')) return ack(null)
+      // Read the confirmed question as delivered, even if the family later corrected it.
+      const original = 'kind' in event && event.kind === 'clarification' && originalFor(guard.replies, event.originalId)
+      const q = original && original.kind === 'reply' ? original.source
+        : 'questionId' in event && room.questions.find(q => q.id === event.questionId && q.revision === event.revision)
+      if (!q && !('kind' in event)) return ack(null)
       // Only confirmed questions with explicit family permission can be read.
       // For a participant's own draft the request itself is the opt-in.
       const words = event.purpose === 'reading'
@@ -424,7 +427,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       c.ideas?.cancel()
       cancelTranslation(c)
       c.speech?.cancel()
-      c.replies.push(guard.delivered(ticket, interim))
+      guard.delivered(ticket, interim)
       ack(true)
       update(c)
     })
@@ -449,6 +452,13 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
         c.speech?.cancel(version)
         update(c)
       }
+    })
+    socket.on('stopPlayback', (id, ack) => {
+      if (typeof ack !== 'function') return
+      if (!active() || typeof id !== 'string' || c.speech?.playingId !== id) return ack(false)
+      c.speech.cancel()
+      update(c)
+      ack(true)
     })
     socket.on('play', async (id, ack) => {
       if (typeof ack !== 'function') return

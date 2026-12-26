@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { languageInfo, languages, type Language } from '../languages.ts'
 import type { TranslationPermission } from '../protocol.ts'
 import { maxText } from '../room.ts'
-import { checks, needsTranslation, translationFor, verified, type Action, type Turn } from '../turn.ts'
+import { checks, needsTranslation, readingQuestion, translationFor, verified, type Action, type Turn } from '../turn.ts'
 import type { Profile, Purpose } from '../translation.ts'
 import { copy } from './copy.ts'
 import { translationCopy } from './translation-copy.ts'
@@ -116,7 +116,7 @@ export function Shortcuts({ state, act, disabled, target = false }: Local & { ta
 export function TranslationPanel(props: Controls) {
   const { state, act, disabled, purpose, translation, live, translate, composing } = props
   const t = translationCopy[state.locale]
-  const question = state.room.questions.find(q => q.id === state.selected)
+  const question = readingQuestion(state)
   const draft = state.drafts.get(state.selected!)!
   const reading = purpose === 'reading'
   const preview = reading ? state.reading : state.preview

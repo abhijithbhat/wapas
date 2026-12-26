@@ -12,7 +12,7 @@ function setup() {
   const base = initialTurn(guard.room, 'en-IN')
   const edited = turn(base, { type: 'edit', text: 'Sunday works.' })
   const review = turn(edited, { type: 'approve' }).approval!
-  if (review.kind === 'message') throw new Error('Expected a question-bound reply')
+  if (review.kind) throw new Error('Expected a question-bound reply')
   const receiver = new Receiver(guard.room)
   return { guard, review, receiver, expire: () => { time = Number.MAX_SAFE_INTEGER } }
 }

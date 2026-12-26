@@ -200,6 +200,13 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
 .choices button { flex: 1 1 auto; font-size: 1.04rem; }
 .held, .pair blockquote { padding: .8rem 1rem; background: #edf5ef; border-radius: .85rem; }
 .pair blockquote { margin-top: .7rem; }
+.correct-me { margin-top: .8rem; min-height: 48px; }
+.pair.clarification { border-inline-start: .3rem solid #387764; }
+.pair.clarification h3, .reference button { color: var(--green); }
+.reference { border-inline-start: 2px solid var(--line); padding-inline-start: .85rem; margin-block: .6rem; }
+.reference p { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.reference button { min-height: 48px; padding: 0; font-size: .94rem; text-decoration: underline; text-underline-offset: .2em; }
+.playback { position: sticky; top: .5rem; z-index: 2; }
 .pair.message { border-inline-start: .3rem solid var(--green); }
 .pair.message h3 { color: var(--green); font-size: 1rem; }
 .holding { background: #fff4df; border-color: #d5b379; }

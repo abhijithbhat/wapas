@@ -31,14 +31,14 @@ export function InvitePanel({ invite, t, available, change }: {
   invite: Invite | null; t: Words; available: boolean; change: (command: 'invite' | 'revoke') => void
 }) {
   const [status, setStatus] = useState<'copied' | 'manual' | null>(null)
-  const [now, setNow] = useState(Date.now)
+  const [expired, setExpired] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const seconds = Math.ceil(((invite?.expiresAt ?? 0) - now) / 1000)
-  if (!invite || seconds <= 0) return <section className="center panel">
+    if (!invite) return
+    const timer = setTimeout(() => setExpired(true), Math.max(0, invite.expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [invite])
+  if (!invite || expired) return <section className="center panel">
     <h1>{t.noLink}</h1>
     <button disabled={!available} onClick={() => change('invite')}>{t.renew}</button>
   </section>
@@ -59,7 +59,7 @@ export function InvitePanel({ invite, t, available, change }: {
     <p>{loopback ? t.local : t.scan}</p>
     <QRCodeSVG className="qr" value={link} level="M" marginSize={4} size={200}
       fgColor="#123c34" title={t.qr} role="img" aria-label={t.qr} />
-    <small>{t.remaining} <b>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</b></small>
+    <small>{t.remaining}</small>
     <div className="share">
       <input ref={field} type="text" autoComplete="off" spellCheck={false} readOnly
         value={link} aria-label={t.link} onFocus={e => e.target.select()} />

@@ -276,8 +276,9 @@ test('only the new words play once, either device can stop, and new input interr
         if (i === 0) {
           await expect(family.locator('section.panel .reference')).toContainText('My blue scarf is missing.')
           await expect(family.locator('.pair')).toHaveCount(1)
-          await button(family, en.play).tap()
         }
+        await expect(family.locator('.pair.clarification')).toHaveCount(i)
+        await button(family, en.play).tap()
         await expect(family.locator('.pair.clarification')).toHaveCount(i + 1)
         await expect(family.locator('.pair.clarification').first()).toContainText(en.synthetic)
         await expect(button(page, en.stopAudio)).toBeVisible()
@@ -341,7 +342,8 @@ test('room expiry clears all targets and requires a deliberate fresh start', asy
     await box(page, en.clarify).fill('Only in the old room.')
     now += roomLifetime
     for (const screen of [page, family]) {
-      await expect(screen.locator('h1[role=status]')).toHaveText(en.expired)
+      await expect(screen.getByRole('heading', { level: 1 })).toHaveText(en.expired)
+      await expect(screen.getByRole('status').filter({ hasText: en.expired })).toBeVisible()
       await expect(screen.locator('.pair')).toHaveCount(0)
       await expect(button(screen, en.send)).toHaveCount(0)
     }

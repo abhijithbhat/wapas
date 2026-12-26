@@ -378,6 +378,7 @@ test('Hold clears on actual playback and both Indic languages can start new spok
         await page.locator('textarea').fill(text)
         await expect(page.locator('textarea')).toHaveAttribute('lang', code)
         await button(page, en.speak).click()
+        await button(family, en.play).click()
         const item = family.locator('article.message').filter({ hasText: text })
         await expect(item.locator('blockquote')).toHaveAttribute('lang', code)
         await expect(item).toContainText(en.synthetic)

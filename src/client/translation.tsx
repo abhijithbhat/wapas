@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { languageInfo, languages, type Language } from '../languages.ts'
 import type { TranslationPermission } from '../protocol.ts'
 import { maxText } from '../room.ts'
@@ -125,11 +125,12 @@ export function TranslationPanel(props: Controls) {
   const language = chosen ?? source
   const request = translationFor(state, purpose)
   const enabled = !live || (translation && (!reading || translation.allowed))
+  const toggle = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const pending = preview?.origin === 'loading'
   const status = preview?.origin ?? (enabled ? 'manual' : 'unavailable')
   return <div className={'translation stack ' + purpose}>
-    <button className="language-toggle quiet" aria-expanded={open} disabled={disabled}
+    <button ref={toggle} className="language-toggle quiet" aria-expanded={open} disabled={disabled}
       onClick={() => setOpen(!open)}>
       <span>{t[purpose]}</span>
       <span>{!chosen && t.original + ' · '}<bdi lang={language}>{languageInfo(language).label}</bdi></span>
@@ -138,6 +139,7 @@ export function TranslationPanel(props: Controls) {
       change={value => {
         if (value !== chosen) act({ type: purpose, language: value })
         setOpen(false)
+        toggle.current?.focus()
       }} />}
     {chosen === source && <small>{t.same}</small>}
     {request && <div className="stack translation-editor">
@@ -179,7 +181,7 @@ export function Verification({ state, act, disabled, children }: Local & { child
         </div>
         <div>
           <small role="status">{verified(state) ? t.ready : t.unverified} · <span lang={state.preview.language}>{languageInfo(state.preview.language).label}</span></small>
-          <blockquote lang={state.preview.language}>{state.preview.text}</blockquote>
+          <blockquote tabIndex={-1} id="outgoing" lang={state.preview.language}>{state.preview.text}</blockquote>
         </div>
       </div>
     </div>

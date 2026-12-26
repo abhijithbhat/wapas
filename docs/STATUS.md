@@ -1,5 +1,45 @@
 # Wapas status
 
+## Stage 08 · Accessible conversations
+
+**Local checks only.** Practice rooms and injected providers used fictional conversations and synthetic audio fixtures. No live requests, new dependencies or spending. The room protocol, approvals, voice consent, budget and delivery checks remain in place.
+
+### What changed
+
+- The entry screens distinguish the person replying from the person opening a family link. In the room, the active question, private editor and exact words come before less frequent controls. The participant can jump to the editor, review the wording without sending, and hide drafts and phrases when the devices are side by side. Hiding pauses pending work. It cannot conceal words already delivered.
+- Pending replies name their own question in the accessibility tree. A polite announcement gives the participant the new question number. The family sees the hold and the confirmed question. The private editor is outside the shared conversation history. Choosing a reply or cancelling a separate message restores keyboard focus. Suggestion completion keeps focus and positions stable.
+- Each spoken reply requires **Play** on the opted-in family device, even after another clip played. **Stop audio** remains available on both sides during playback. A failed speech request can leave the original wording available for a deliberate text send. The Live-ended notice makes no assumption about the account balance.
+- The layout uses ivory, forest green, coral, visible focus, larger targets, native script spacing and safe-area padding. The family can type or tap start and stop instead of holding the mic button. Invitation expiry is still enforced without a ticking countdown.
+
+| Interface | Cover private drafts | Check outgoing text | Start family playback |
+| --- | --- | --- | --- |
+| ಕನ್ನಡ | ಕರಡು ಮರೆಮಾಡಿ | ಪರಿಶೀಲಿಸಿ | ಕೇಳಿ |
+| മലയാളം | കരട് മറയ്ക്കുക | പരിശോധിക്കുക | കേൾക്കുക |
+| English | Hide drafts | Review | Play |
+
+### Evidence
+
+The [two-window checks](../e2e/accessibility.pw.ts) used 320, 390, 768 and 1366 CSS px widths, including long Kannada and Malayalam questions, a 340 px viewport height to approximate keyboard space, 200% root text and reduced motion. They checked accessible names and descriptions, 48 px targets, horizontal fit, cancellation, an interruption, focus on return, exact delivery to Sunday, and Monday still pending. The speech scenarios exercised blocked playback, explicit Play, Stop and an injected HTTP 402 followed by manual text delivery. Existing tests covered the nine language preference pairs, six translation directions, independent messages, linked clarifications, IME simulation, delayed suggestions and revocation.
+
+Inspected both roles in local Chromium screenshots. Compared the same held Sunday reply and Monday interruption before and after. Also inspected hidden drafts, a separate message, editable translation, clarification before and after delivery, waiting for Play, active playback, enlarged Indic text and text fallback. Captures stayed outside Git. The fixture views labelled Live inside the app used a local substitute, with no off-site requests. Offline axe-core 4.14.1 initially reported a missing top-level heading on active participant screens. The final scan reported zero violations across 30 rendered views. This automated result does not establish screen-reader usability.
+
+| Local command | Observed result |
+| --- | --- |
+| `npm test` | 202 passed in 11 files |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` | 95 passed in Playwright WebKit |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- e2e/accessibility.pw.ts --workers=2 --fully-parallel` | 8 passed after the keyboard test timing fix |
+| `npm run test:e2e -- --workers=2` | 95 Chrome scenarios passed. Shutdown stalled after the last result on Node 24.7.0 and required an interrupt (exit 130). |
+| `npm run test:e2e -- --workers=3` on Node 24.22.3 LTS | 95 Chrome scenarios passed. Shutdown again required an interrupt (exit 130). The build and all 202 unit tests also passed on this runtime. |
+| `npm run typecheck`, `npm run lint`, `npm run build`, `git diff --check` | Passed |
+
+An early expiry check looked for a status role on the heading itself. The revised check verifies a level-one heading and a separate status. The macOS WebKit keyboard check uses Option-Tab after a focused control test confirmed that Tab alone skips buttons. A three-worker Chrome run logged all 95 passes but stalled at shutdown. The two-worker repeat exposed a test that tabbed before Discard was re-enabled. The keyboard check now waits for the release acknowledgement before testing tab order.
+
+### Remaining checks
+
+Still unverified on physical iOS and Android phones, including safe areas, software keyboards, native IMEs, OS text enlargement and pinch zoom. VoiceOver and TalkBack announcements, native-speaker review, real audio and live providers were not tested. A short viewport and a doubled root font size simulate only part of those conditions.
+
+**Next manual check at ₹0.** Put two phones side by side in Practice with large text. Ask “ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?” and type “ഞായറാഴ്ച വാ.” on the participant phone. Hold the turn, hide the draft and ask about Monday. Show drafts, continue Sunday, then choose Review. Check that the keyboard clears the controls, the family heard no private draft and the only words delivered after Send text stay with Sunday. Repeat with the phones’ screen readers enabled.
+
 ## Stage 07A · Correct Me
 
 **Local verification only.** Practice and injected provider fixtures, with two independent browser contexts. No live requests, personal recordings, new dependencies or additional spend (₹0).

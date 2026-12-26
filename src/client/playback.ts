@@ -66,11 +66,14 @@ export class Playback {
     this.#context = null
   }
 
-  receive(peer: Connection, ticket: Ticket, pcm: ArrayBuffer, display: Pending['display'], onFailure: () => void) {
+  receive(peer: Connection, ticket: Ticket, pcm: ArrayBuffer, display: Pending['display'], onFailure: () => void,
+    requestedHere: boolean) {
     if (this.#pending || !this.#receiver?.queue(ticket)) return
     this.#pending = { peer, ticket, pcm, display, onFailure, checking: false }
     display(ticket)
-    if (this.#context?.state === 'running') void this.play()
+    // Only the participant's explicit private check requested local playback.
+    // Family consent at join never starts this or subsequent replies.
+    if (requestedHere && this.#context?.state === 'running') void this.play()
   }
 
   async play() {

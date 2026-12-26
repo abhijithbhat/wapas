@@ -26,6 +26,8 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 07 adds [translation previews and family phrases](docs/TRANSLATION.md).** Choose the input language, how to read a question and which language to send or speak. Check the original alongside the translation, edit it and approve the exact words. Two optional profiles keep personally approved shortcuts separate on this tab. Practice uses local examples. A separate owner grant enables the Sarvam translation path.
 
+**Stage 08 puts the conversation first.** Use **Write a reply** to reach the draft and **Review** to check the outgoing words. Neither action sends anything. **Hide drafts** covers the private workspace when the phones are side by side. **Show drafts** brings it back. For a voice reply, the family member selects **Play** each time.
+
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
 | Language | Native label | Locale | Default voice | Alternative |
@@ -104,7 +106,7 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 - The family never receives a private draft. **Send text** stays available without Sarvam. In Live, **Translate** sends the selected words and language codes to Sarvam. **Speak** separately sends the approved words for speech. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
 - With family transcription enabled, **Transcribe** sends only the reviewed clip and language choice through the server to Sarvam. Only the family tab gets the unconfirmed transcript. Neither audio nor unconfirmed text is included in room history or reconnect messages.
-- Only the opted-in family tab receives spoken reply audio. If autoplay is blocked, **Play** uses the same clip. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
+- Only the opted-in family tab receives spoken reply audio. Each new reply waits for **Play**, even if the device played a previous reply. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
 - **Play private check** uses a fixed line and plays only for the owner. A separate [consent gate](src/server/consent.ts) binds the reference to one session. Revoke clears the local reference and stops playback. The owner controls the original file. Provider deletion is unverified.
 - The family invitation expires within five minutes and can be revoked before use. Share it privately. The first person to redeem it gets the family role.
 - A connection loss keeps drafts editable in the open tab. Reconnecting never sends them automatically. A full reload can restore the session but loses unsent drafts.
@@ -113,7 +115,7 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 ## Verified results
 
-See [Stage 07 evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
+See [Stage 08 evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
 
 | Check | Stage 01 checkpoint | Stage 06 checkpoint |
 | --- | --- | --- |
@@ -124,7 +126,7 @@ See [Stage 07 evidence and remaining checks](docs/STATUS.md) for the current bui
 | `npm run test:e2e` · Playwright | Added later | 66 passed in Chrome |
 | [Stage 06 WebKit checks](docs/STATUS.md) | Added later | 66 passed |
 
-The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all six stock speakers, manual overrides, consent, private language checks, blocked autoplay, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
+The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all six stock speakers, manual overrides, consent, private language checks, explicit Play, blocked playback, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
 
 The Playwright suite builds the app and starts a local production server on port 4173. The speech tests run their own loopback server with a test-only provider substitute. If neither Playwright Chromium nor Chrome on macOS is installed, run `npx playwright install chromium` once. To check Practice on a running development server, use `E2E_BASE_URL=http://localhost:3000 npm run test:e2e -- e2e/room.pw.ts`.
 

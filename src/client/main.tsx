@@ -14,7 +14,7 @@ type Exit = 'expired' | 'ended' | 'left'
 
 function Room({ access, locale, end, player, header }: {
   access: Access; locale: Language; end: (reason: Exit, hasHistory: boolean) => void
-  player: Playback; header: (live: boolean) => React.ReactNode
+  player: Playback; header: (connected?: boolean) => React.ReactNode
 }) {
   const { local, online, busy, act, request, retry, failed, speak, speech, changePersonal, waiting,
     changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation, stopPlayback } =
@@ -22,6 +22,32 @@ function Room({ access, locale, end, player, header }: {
   function finish(reason: Exit) {
     end(reason, local?.view.role === 'participant' && !!local.view.replies.length)
   }
+  // iOS can shrink the visual viewport without resizing the page. Keep the
+  // current field visible without moving focus or following ordinary scrolling.
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    let frame = 0
+    function reveal() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const target = document.activeElement
+        if (!viewport || !(target instanceof HTMLElement) ||
+            !target.matches('textarea,input,select,button,summary')) return
+        const { top, bottom, height } = target.getBoundingClientRect()
+        if (height < viewport.height && (bottom > viewport.offsetTop + viewport.height || top < viewport.offsetTop)) {
+          target.scrollIntoView({ block: 'center', inline: 'nearest' })
+        }
+      })
+    }
+    viewport.addEventListener('resize', reveal)
+    document.addEventListener('focusin', reveal)
+    return () => {
+      cancelAnimationFrame(frame)
+      viewport.removeEventListener('resize', reveal)
+      document.removeEventListener('focusin', reveal)
+    }
+  }, [])
   const [confirm, setConfirm] = useState(false)
   const t = copy[locale]
   function command(action: Command) {
@@ -33,6 +59,7 @@ function Room({ access, locale, end, player, header }: {
   const leave = family ? t.leave : t.end
   const linked = !!local?.view.paired && online
   const live = linked && !!local?.view.live
+  const textFallback = linked && local?.hadLive && !live
   const props = local && {
     t, state: local.state, act, request, busy, replies: local.view.replies, canSend: linked && !busy,
     live, speak, speech, playing: local.view.playing,
@@ -42,19 +69,26 @@ function Room({ access, locale, end, player, header }: {
     mode: local.view.voiceMode, personal: local.view.personal, changePersonal,
     playCheck: waiting ? () => void player.play() : null,
   }
-  return <>{header(live)}<main className="room stack">
+  return <>{header(linked)}<main className={'room stack ' + (family ? 'family' : 'participant')}>
     {!online ? <div className="row notice" role="status">
       {local ? t.reconnect : t.connecting}<button className="quiet" onClick={retry}>{t.retry}</button>
     </div> : local?.view.joined && !linked && <p className="notice" role="status">{t.disconnected}</p>}
     {failed && <p className="notice" role="alert">{t.failed}</p>}
     {local && props && <>
       <div className="row room-bar">
-        {linked && <span className="presence" role="status">{t.paired}</span>}
+        <span className={live ? 'mode live' : 'mode'} role="status">
+          {live ? t.live : t.practice + ' · ' + t.textReplies}
+        </span>
         {!confirm && <button className="quiet" onClick={() => setConfirm(true)}>{leave}</button>}
       </div>
+      {(textFallback || speech === 'failed') && <div className="notice">
+        {textFallback && <p role="status">{t.fallback}</p>}
+        {speech === 'failed' && <p role="alert">{family ? t.playFailed : t.voiceFailed}</p>}
+      </div>}
       {live && <VoiceBar key={props.personal?.grant} t={t} personal={props.personal} mode={props.mode}
         change={changePersonal} busy={busy || speech === 'checking' || speech === 'pending' || props.playing} />}
       {local.view.playingId && <div className="row notice playback">
+        <strong role="status">{t.playing}</strong>
         <button onClick={stopPlayback}>{t.stopAudio}</button>
         <small>{t.recall}</small>
       </div>}
@@ -65,7 +99,6 @@ function Room({ access, locale, end, player, header }: {
           <button className="end" disabled={!online || busy} onClick={() => command(family ? 'leave' : 'end')}>{leave}</button>
         </div>
       </section>}
-      {speech === 'failed' && <p className="notice" role="alert">{family ? t.playFailed : t.voiceFailed}</p>}
       {speech === 'personalFailed' && props.mode !== 'unavailable' && <p className="notice" role="alert">{t.lostVoice}</p>}
       {family ? <Family {...props} player={player} waiting={waiting} connected={linked}
         recognition={local.view.recognition} /> : local.view.joined
@@ -125,17 +158,18 @@ function App() {
     setMessage(reason)
   }
 
-  const header = (live: boolean) => <header>
-      <div className="brand" lang="en">
-        <svg width="38" height="38" viewBox="0 0 36 36" aria-hidden="true">
-          <path fill="currentColor" d="M3 15C3 7 9 2 18 2s15 5 15 14-6 15-15 15c-2 0-4-.2-6-1l-8 4 1.6-9A17 17 0 0 1 3 15Z"/>
-          <path d="m10 13 4 9 4-8 4 8 4-9" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-        Wapas
+  const header = (connected?: boolean) => <header className={access ? 'in-room' : ''}>
+      <div className="identity">
+        <div className="brand" lang="en">
+          <svg width="38" height="38" viewBox="0 0 36 36" aria-hidden="true">
+            <path fill="currentColor" d="M3 15C3 7 9 2 18 2s15 5 15 14-6 15-15 15c-2 0-4-.2-6-1l-8 4 1.6-9A17 17 0 0 1 3 15Z"/>
+            <path d="m10 13 4 9 4-8 4 8 4-9" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          Wapas
+        </div>
+        {connected && <span className="presence" role="status">{t.paired}</span>}
       </div>
-      <span className={live ? 'mode live' : 'mode'} role="status">
-        {live ? t.live : t.practice + ' · ' + t.textReplies}
-      </span>
+      {!access && <span className="mode" role="status">{t.practice} · {t.textReplies}</span>}
       <LanguageChoice label={t.locale} value={locale} change={language => setPage(p => ({ ...p, locale: language }))} />
     </header>
 
@@ -144,7 +178,7 @@ function App() {
     {header(false)}
     {message && message !== 'unavailable' ? <main className="room">
         <section className="center panel">
-          <h1 role="status">{message === 'ended' ? t.closed : t[message]}</h1>
+          <h1><span role="status">{message === 'ended' ? t.closed : t[message]}</span></h1>
           {message === 'expired' && expiredHistory && <>
             <p>{t.expiredOriginal}</p>
             <button disabled={working} onClick={start}>{t.startSeparate}</button>
@@ -164,7 +198,10 @@ function App() {
             {working ? t.connecting : joining ? t.join : t.create} <Arrow />
           </button>
           {message && <p className="notice" role="alert">{t.unavailable}</p>}
-          {!joining && <small>{t.temporary}</small>}
+          {!joining && <>
+            <small>{t.temporary}</small>
+            <div className="invited"><h2>{t.joinTitle}</h2><p>{t.familyLink}</p></div>
+          </>}
         </div>
         <Example />
       </main>}

@@ -37,7 +37,7 @@ For each row, the family selects **New question**, chooses the question language
 | English · `en-IN` | Which train? | The morning train. | Sanchita · `sanchita_en_companion` | Dev · `dev_en_conversational` |
 
 1. Keep **Reply language** on **Auto**. Type the reply. Check **Replying to**, the exact words, detected language, preferred speaker for that language and **Synthetic · Sarvam stock voice**. Stop before speaking if any choice is unexpected. Suggestions remain fixed Practice examples. Only the owner should press **Speak**, once per row.
-2. Listen in the family window. If autoplay is blocked, use **Play** there by click, tap or keyboard. Do not press Speak again. Verify the language and pronunciation and check that both screens show the same original question, exact reply and synthetic label. Wait for playback to finish before the next question.
+2. In the family window, check the labelled words and activate **Play** by click, tap or keyboard for each new reply. Do not press Speak again. Verify the language and pronunciation and check that both screens show the same original question, exact reply and synthetic label. Wait for playback to finish before the next question.
 3. Type `status` in the server terminal after each reply. Expect one additional attempt and one additional reserved credit per row. Compare against Indus. If usage is uncertain, unexpectedly high, or speech fails, type `off` immediately and stop the test. The participant can still edit and deliberately **Send text** after checking what the other person received. Never retry automatically.
 
 ## Disable and reconcile

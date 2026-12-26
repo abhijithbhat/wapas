@@ -10,7 +10,7 @@ import { practiceTranslation, type Purpose } from '../translation.ts'
 import type { Playback } from './playback.ts'
 
 type Connection = Socket<ServerEvents, ClientEvents>
-type Local = { view: Snapshot; state: Turn }
+type Local = { view: Snapshot; state: Turn; hadLive: boolean }
 type End = 'expired' | 'ended' | 'left'
 type Launch = { invite: string | null; access: Access | null; locale: Language }
 const storageKey = 'wapas.tab'
@@ -312,7 +312,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     })
     peer.on('clip', (ticket, audio) => {
       if (!speaking.current) setSpeech(null)
-      player.receive(peer, ticket, audio, setWaiting, () => setSpeech('failed'))
+      player.receive(peer, ticket, audio, setWaiting, () => setSpeech('failed'), speaking.current !== null)
     })
     peer.on('stop', id => player.stop(id))
     peer.on('snapshot', view => {
@@ -346,7 +346,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
           state = turn(state, { type: 'receipt', messageId: sent.messageId, text: sent.text,
             language: sent.language, replacement: newMessageId() })
         }
-        return { state, view }
+        return { state, view, hadLive: view.live || !!prev?.hadLive }
       })
     })
     const timer = window.setTimeout(() => finish('expired'), Math.max(0, access.expiresAt - Date.now()))

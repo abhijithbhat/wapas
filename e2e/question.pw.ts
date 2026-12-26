@@ -430,6 +430,7 @@ test('keyboard hold stops active playback before mic access and disabling Live d
     await ask(family, 'Tea?')
     await text(page).fill('Yes, please.')
     await button(page, 'Speak').click()
+    await button(family, 'Play').click()
     await expect(family.locator('article.pair')).toContainText('Yes, please.')
     await openMic(family)
     await expect(family.locator('html')).toHaveAttribute('data-stopped-before-mic', 'true')

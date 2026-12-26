@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { at, maxQuestions, maxText, type Question, type QuestionRef, type Ticket } from '../room.ts'
-import { binding, turn, type Turn, type Action } from '../turn.ts'
+import { binding, needsTranslation, outgoing, turn, verified, type Turn, type Action } from '../turn.ts'
 import { clarification } from '../ideas.ts'
 import { languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
-import type { IdeaPermission, PersonalView, Reply, VoiceMode } from '../protocol.ts'
+import type { IdeaPermission, PersonalView, Reply, TranslationPermission, VoiceMode } from '../protocol.ts'
+import type { Purpose } from '../translation.ts'
 import { personalText } from '../personal.ts'
 import { copy, practiceOptions, type Words } from './copy.ts'
 import { LanguageChoice, Arrow } from './controls.tsx'
@@ -12,6 +13,8 @@ import { PrivateCheck } from './personal.tsx'
 import type { Playback } from './playback.ts'
 import { QuestionMic } from './question-mic.tsx'
 import { questionCopy } from './question-copy.ts'
+import { Profiles, Shortcuts, TranslationPanel, Verification } from './translation.tsx'
+import { translationCopy } from './translation-copy.ts'
 
 type Props = {
   state: Turn
@@ -27,6 +30,9 @@ type Props = {
   ideas: IdeaPermission | undefined
   getIdeas: () => void
   allowIdeas: (allowed: boolean) => void
+  translation: TranslationPermission | undefined
+  translate: (purpose: Purpose) => void
+  allowTranslation: (allowed: boolean) => void
   live: boolean
   speak: (preview?: boolean) => void
   speech: SpeechState
@@ -86,6 +92,7 @@ export function Family(props: Props & {
   const [cancelled, setCancelled] = useState(false)
   const attempt = useRef(0)
   const mic = questionCopy[locale]
+  const tr = translationCopy[locale]
   const full = room.questions.length >= maxQuestions
   // Keep the held question in view as more questions arrive.
   const questions = pending(props).reverse()
@@ -170,6 +177,13 @@ export function Family(props: Props & {
         </div>
       </>}
     </section>
+    {props.translation && <section className="panel stack">
+      <p id="family-translation">{tr.family}</p>
+      <button className="outline" aria-describedby="family-translation"
+        onClick={() => props.allowTranslation(!props.translation?.allowed)}>
+        {props.translation.allowed ? tr.revoke : tr.allow}
+      </button>
+    </section>}
     {props.ideas && <section className="panel stack">
       <p id="family-ideas">{t.familyIdeas}</p>
       <button className="outline" aria-describedby="family-ideas"
@@ -241,7 +255,7 @@ function ReplyIdeas({ state, t, act, getIdeas, disabled }: Pick<Props, 'state' |
     </div>
     {expanded && status === 'ready' && <div className="stack">
       <small>{t.privateIdeas}</small>
-      <div className="choices" lang={key.language}>
+      <div className="choices" lang={state.drafts.get(key.questionId)!.language}>
         {state.suggestions.map(text => <button className="outline" key={text} disabled={disabled}
           onClick={() => act({ type: 'select', questionId: key.questionId, ideaKey: key, text })}>{text}</button>)}
       </div>
@@ -255,10 +269,16 @@ function Composer(props: Props & { question?: Question }) {
   const draft = state.drafts.get(state.selected!)!
   // Keep the IME and language announcement stable while updating the recoverable draft.
   const [composing, setComposing] = useState<typeof draft | null>(null)
+  const [editingPreview, setEditingPreview] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const voiceToggle = useRef<HTMLButtonElement>(null)
   const preview = composing ?? draft
-  const { language, languageSource } = preview
+  const { language: input, languageSource } = preview
+  const language = preview.spoken ?? input
+  const text = outgoing(state, draft)
+  const translated = needsTranslation(draft)
+  const tr = translationCopy[state.locale]
+  const controls = { ...props, disabled: busy || !!composing, composing: setEditingPreview }
   const { label, voices } = languageInfo(language)
   const voice = stockVoice(language, preview.voice)
   const manual = languageSource === 'manual'
@@ -266,11 +286,12 @@ function Composer(props: Props & { question?: Question }) {
   const selected = live && mode === 'personal' && preview.voice === 'personal'
   const checked = personal?.phase === 'ready' && personal.checked.includes(language)
   const stock = voice && (!live || mode === 'stock')
-  const available = stock || (selected && checked && personalText(language, draft.text))
-  const ready = canSend && !state.room.input && !composing && !!draft.text.trim() && !pendingVoice
-  const phrases = copy[language]
+  const available = stock || (selected && checked && personalText(language, text))
+  const ready = canSend && !state.room.input && !composing && !editingPreview && !!draft.text.trim() && !pendingVoice &&
+    (!translated || verified(state))
+  const phrases = copy[input]
   const options = question && !live && !sameQuestion(state.requestedFor, question)
-    ? practiceOptions(question.text, language) : []
+    ? practiceOptions(question.text, input) : []
   const offerIdeas = question && props.ideas?.allowed && question.id === state.room.questions.at(-1)?.id
   function choose(text: string, interim = false) {
     if (question) act({ type: 'select', questionId: question.id, text, interim })
@@ -291,29 +312,37 @@ function Composer(props: Props & { question?: Question }) {
   return <article className="panel stack compose">
     {question ? <>
       <div className="source">
-        <small>{t.replying}</small>
+        <small>{t.replying} · <span lang={question.language}>{languageInfo(question.language).label}</span></small>
         <h2 id={'question-' + question.id} lang={question.language}>{question.text}</h2>
+        {draft.source && draft.source.revision !== question.revision &&
+          <p>{t.earlier} · <span lang={draft.source.language}>{draft.source.text}</span></p>}
+        {question.id !== state.room.questions.at(-1)?.id && <p>{tr.earlier}</p>}
       </div>
+      <TranslationPanel {...controls} purpose="reading" />
       <Hold {...props} question={question} />
     </> : <div className="source">
       <h2>{t.newMessage}</h2>
       <p>{t.separate}</p>
     </div>}
     <div className="row">
-      <h3>{question ? t.options : t.messageLanguage}</h3>
-      <LanguageChoice label={question ? t.language : t.messageLanguage} value={language}
+      <div><h3>{question ? t.options : t.messageLanguage}</h3>
+        <small>{tr.input} · <span lang={input}>{languageInfo(input).label}</span></small>
+      </div>
+      <LanguageChoice label={question ? t.language : t.messageLanguage} value={input} disabled={busy || !!composing}
         auto={{ label: t.auto, active: !manual, choose: () => act({ type: 'language', language: 'auto' }) }}
         change={language => act({ type: 'language', language })} />
     </div>
-    {question && <>{options.length > 0 && <div className="choices" lang={language}>
+    {question && <>{options.length > 0 && <div className="choices" lang={input}>
       {options.map(option => <button className="secondary" disabled={busy || !!draft.text || !!composing} key={option}
         onClick={() => choose(option)}>{option}</button>)}
     </div>}
-    <div className="choices" lang={language}>
-      {[phrases.repeat, phrases.moment, clarification[language]].map(option => <button className="outline" disabled={busy || !!composing}
+    <div className="choices" lang={input}>
+      {[phrases.repeat, phrases.moment, clarification[input]].map(option => <button className="outline" disabled={busy || !!composing}
         key={option} onClick={() => choose(option, true)}>{option}</button>)}
     </div></>}
-    <textarea aria-label={question ? t.draft : t.myMessage} value={draft.text} lang={language}
+    <Shortcuts {...controls} />
+    {translated && <small>{tr.original} · <span lang={input}>{languageInfo(input).label}</span></small>}
+    <textarea aria-label={question ? t.draft : t.myMessage} value={draft.text} lang={input}
       autoFocus={!question} placeholder={question ? t.free : t.writeMessage}
       maxLength={maxText} readOnly={busy} onChange={e => act({ type: 'edit', text: e.target.value })}
       onCompositionStart={() => {
@@ -327,10 +356,12 @@ function Composer(props: Props & { question?: Question }) {
     {offerIdeas ? <ReplyIdeas key={state.draftVersion} {...props}
       disabled={!!draft.text || !canSend || !!composing || pendingVoice || playing} />
       : question && state.ideaStatus === 'unavailable' && <p role="status">{t.noIdeas}</p>}
+    <TranslationPanel {...controls} purpose="spoken" />
     <div className="voice-review stack">
+      {state.profile !== null && <small>{tr.recipient} · <bdi>{state.profiles[state.profile]!.label}</bdi></small>}
       <div className="row">
         <small className="selection" role="status" aria-atomic="true">
-          {manual ? t.manualLanguage : t[languageSource]} · <span lang={language}>{label}</span>
+          {draft.spoken || manual ? t.manualLanguage : t[languageSource]} · <span lang={language}>{label}</span>
           {' · '}{stock ? <strong lang="en">{voice.name}</strong> : selected ? t.personalMode : t.voiceUnavailable}
         </small>
         <button ref={voiceToggle} className="quiet" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
@@ -354,22 +385,30 @@ function Composer(props: Props & { question?: Question }) {
       </div>}
       {live && stock && <>
         <small className="voice"><strong>{t.synthetic}</strong></small>
-        <small>{draft.text.trim() && !speakable(draft.text) ? t.tooLong : t.voiceHelp}</small>
+        <small>{text.trim() && !speakable(text) ? t.tooLong : t.voiceHelp}</small>
       </>}
-      {selected && <small>{!checked ? t.checkFirst : draft.text.trim() && !speakable(draft.text) ? t.tooLong
-        : draft.text.trim() && !available ? t.nativeOnly : t.personalHelp}</small>}
+      {selected && <small>{!checked ? t.checkFirst : text.trim() && !speakable(text) ? t.tooLong
+        : text.trim() && !available ? t.nativeOnly : t.personalHelp}</small>}
       {live && <PrivateCheck t={t} personal={personal} selected={selected} change={changePersonal}
         language={language} draftVersion={state.draftVersion} check={() => speak(true)} play={playCheck}
         checking={speech === 'checking'} busy={!canSend || state.room.input || playing || !!composing || pendingVoice} />}
       {speech === 'pending' && <p role="status">{t.preparing}</p>}
     </div>
+    {translated && <Verification {...controls} disabled={busy || !!composing || editingPreview || pendingVoice}>
+      {question ? <>
+        <small>{t.replying}</small>
+        <h3 lang={question.language}>{question.text}</h3>
+      </> : <h3>{t.newMessage}</h3>}
+      {state.profile !== null && <small>{tr.recipient} · <bdi>{state.profiles[state.profile]!.label}</bdi></small>}
+      {live && <VoiceLabel language={language} voice={draft.voice} t={t} />}
+    </Verification>}
     <div className="row">
       {question
         ? <button className="quiet" disabled={!draft.text || busy || props.holdBusy}
             onClick={() => act({ type: 'discard', questionId: question.id })}>{t.discard}</button>
         : <button className="quiet" disabled={busy} onClick={() => act({ type: 'cancelMessage' })}>{t.cancelMessage}</button>}
       <button className={live ? 'secondary' : ''} disabled={!ready} onClick={send}>{t.send}<Arrow /></button>
-      {live && <button disabled={!ready || !available || playing || !speakable(draft.text)}
+      {live && <button disabled={!ready || !available || playing || !speakable(text)}
         onClick={() => speak()}>{t.speak}</button>}
     </div>
     {pendingVoice && <button className="outline" onClick={() => act({ type: 'pause' })}>{t.cancelSpeech}</button>}
@@ -390,6 +429,7 @@ export function Participant(props: Props) {
     act({ type: 'openMessage', id: message?.id ?? newMessageId() })
   }
   return <>
+    <Profiles state={state} act={act} disabled={switching || room.input} />
     {room.input ? <p className="notice" role="status">{t.paused}</p>
       : conflict ? <p className="notice" role="status">{t.conflict}</p>
       : !questions.length && !message && <section className="center panel"><h1>{t.waiting}</h1><p>{t.privacy}</p></section>}
@@ -406,7 +446,7 @@ export function Participant(props: Props) {
         </section>
       : <button className={questions.length ? 'outline initiate' : 'initiate'} disabled={switching}
           onClick={openMessage}>{t.initiate}</button>}
-    {active && <Composer key={active.id} {...props} question={active} />}
+    {active && <Composer key={active.id + '-' + state.profile} {...props} question={active} />}
     {!!others.length && <section className="stack">
       <h2 className="section-title">{t.pending}</h2>
       {others.map(q => {

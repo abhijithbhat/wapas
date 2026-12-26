@@ -1,11 +1,11 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { IncomingMessage, Server as HttpServer } from 'node:http'
 import { isIPv4 } from 'node:net'
 import express, { type Express, type ErrorRequestHandler } from 'express'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
 import { languages } from '../languages.ts'
-import type { ClientEvents, Invite, Reply, Role, ServerEvents } from '../protocol.ts'
+import type { ClientEvents, Invite, Reply, Role, ServerEvents, TranslationPermission } from '../protocol.ts'
 import { maxText, messageIdPattern, type Target } from '../room.ts'
 import { maxQuestionBytes } from '../question-audio.ts'
 import { RoomGuard, roomLifetime } from './guard.ts'
@@ -27,6 +27,13 @@ const question = { questionId: z.uuid(), revision }
 const permission = z.strictObject({ grant: z.uuid(), allowed: z.boolean() })
 const ideaAttempt = z.strictObject({ grant: z.uuid(), attempt: z.int().positive() })
 const ideaRequest = ideaAttempt.extend({ ...stamp, ...question, language })
+const translation = ideaAttempt.extend({ ...stamp, target: language })
+const outgoing = translation.extend({ purpose: z.literal('spoken'), source: language, input: text })
+const translationRequest = z.union([
+  translation.extend({ ...question, purpose: z.literal('reading') }),
+  outgoing.extend(question),
+  outgoing.extend({ kind: z.literal('message'), messageId: z.string().regex(messageIdPattern) }),
+])
 const hold = z.strictObject({ ...stamp, ...question, version: z.int().nonnegative(), active: z.boolean() })
 const common = { ...stamp, draftVersion: z.int().nonnegative(), language, text }
 const answer = z.strictObject({ ...common, ...question, interim: z.boolean().default(false) })
@@ -60,6 +67,13 @@ export type Conversation = {
   code: string | null
   speech: Speech | null
   ideas: Ideas | null
+  translation: { permission: TranslationPermission; last: number; job: AbortController | null } | null
+}
+
+function cancelTranslation(c: Conversation) {
+  if (!c.translation) return
+  c.translation.job?.abort()
+  c.translation.job = null
 }
 
 function publish(c: Conversation) {
@@ -70,6 +84,7 @@ function publish(c: Conversation) {
     room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.replies,
     holding: c.guard.holding, holdVersion: c.guard.holdVersion,
     ...(c.ideas && { ideas: c.ideas.permission }),
+    ...(c.translation && { translation: c.translation.permission }),
     live: !!c.speech?.live, playing: !!c.speech?.playing,
     voiceMode: owner?.mode ?? 'stock' as const,
   }
@@ -103,6 +118,8 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     if (!c.speech) return
     c.ideas?.cancel()
     c.ideas = null
+    cancelTranslation(c)
+    c.translation = null
     c.speech.personal?.revoke()
     c.speech.cancel()
     c.speech = null
@@ -142,8 +159,9 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     if (own && (!readReference || personalUsed)) return 'Unavailable · Personal voice is disabled or already used.'
     const listen = /^listen\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
     const ideas = /^ideas\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
-    const match = own ?? listen ?? ideas ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
-    if (!match) return 'Unavailable · Use status, off, live <code> verified-5, ideas <code> verified-5 or listen <code> verified-5 after checking Indus.'
+    const translate = /^translate\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    const match = own ?? listen ?? ideas ?? translate ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    if (!match) return 'Unavailable · Use status, off, live <code> verified-5, ideas <code> verified-5, translate <code> verified-5 or listen <code> verified-5 after checking Indus.'
     if (active) return 'Unavailable · Live is already active. Type off to stop.'
     if (gateway.depleted) return 'Unavailable · Local test limit reached. Check status and Indus.'
     if (gateway.busy) return 'Unavailable · Waiting for the previous request to stop.'
@@ -156,6 +174,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     }
     if (own) personalUsed = true
     if (ideas) c.ideas = new Ideas(gateway, c.guard)
+    if (translate) c.translation = { permission: { grant: randomUUID(), allowed: false }, last: 0, job: null }
     c.speech = new Speech(c, gateway, now, () => update(c), own ? readReference : undefined, !!listen)
     update(c)
     return 'Live · up to 5 minutes · off to stop'
@@ -252,7 +271,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     const participant = { session: token(), socket: null }
     rooms.add({
       guard: new RoomGuard(now), participant, family: null, invite: issue(expiresAt), expiresAt,
-      replies: [], optIn: false, code: null, speech: null, ideas: null,
+      replies: [], optIn: false, code: null, speech: null, ideas: null, translation: null,
     })
     res.status(201).json({ session: participant.session, expiresAt })
   })
@@ -307,6 +326,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       guard.change(event.data)
       if (guard.room !== before) {
         c.ideas?.cancel()
+        cancelTranslation(c)
         c.speech?.cancel()
       }
       ack(guard.room !== before)
@@ -317,6 +337,51 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       !c.replies.some(r => r.kind === 'message'
         ? r.messageId === review.messageId
         : !r.interim && r.source.id === review.questionId && r.source.revision === review.revision)
+    socket.on('allowTranslation', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const result = permission.safeParse(raw)
+      const lease = c.translation
+      if (role !== 'family' || !lease || !result.success || result.data.grant !== lease.permission.grant ||
+          result.data.allowed === lease.permission.allowed) return ack(false)
+      cancelTranslation(c)
+      lease.permission = { grant: randomUUID(), allowed: result.data.allowed }
+      publish(c)
+      ack(true)
+    })
+    socket.on('cancelTranslation', raw => {
+      if (role !== 'participant' || !active()) return
+      const parsed = ideaAttempt.safeParse(raw)
+      if (parsed.success && c.translation?.permission.grant === parsed.data.grant &&
+          c.translation.last === parsed.data.attempt) cancelTranslation(c)
+    })
+    socket.on('translate', async (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const parsed = translationRequest.safeParse(raw)
+      const lease = c.translation
+      const room = guard.room
+      if (!gateway || !lease || lease.job || !c.speech?.live || c.speech.playing || !parsed.success ||
+          room.closed || room.input || !canAnswer(parsed.data)) return ack(null)
+      const event = parsed.data
+      if (room.roomId !== event.roomId || room.generation !== event.generation ||
+          event.grant !== lease.permission.grant || event.attempt <= lease.last) return ack(null)
+      const q = 'questionId' in event && room.questions.find(q => q.id === event.questionId && q.revision === event.revision)
+      if (!q && !('kind' in event && event.kind === 'message')) return ack(null)
+      // Only confirmed questions with explicit family permission can be read.
+      // For a participant's own draft the request itself is the opt-in.
+      const words = event.purpose === 'reading'
+        ? q && lease.permission.allowed && { input: q.text, source: q.language }
+        : { input: event.input, source: event.source }
+      if (!words || words.source === event.target) return ack(null)
+      const job = new AbortController()
+      lease.job = job
+      lease.last = event.attempt
+      const result = await gateway.translate(room.roomId, { ...words, target: event.target }, job.signal)
+      const valid = active() && c.translation === lease && lease.job === job && guard.room === room && c.speech?.live
+      if (lease.job === job) lease.job = null
+      // This acknowledgement is private. Never put the words or a job in a snapshot.
+      ack(valid ? result : null)
+      if (c.speech && !c.speech.live) update(c)
+    })
     socket.on('allowIdeas', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const result = permission.safeParse(raw)
@@ -357,6 +422,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const ticket = guard.sendText({ ...review, voice: 'text' })
       if (!ticket) return ack(false)
       c.ideas?.cancel()
+      cancelTranslation(c)
       c.speech?.cancel()
       c.replies.push(guard.delivered(ticket, interim))
       ack(true)
@@ -375,6 +441,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const parsed = speak.safeParse(raw)
       if (!c.speech || !parsed.success || !canAnswer(parsed.data)) return ack(false)
       c.ideas?.cancel()
+      cancelTranslation(c)
       void c.speech.speak(parsed.data, ack)
     })
     socket.on('cancelSpeech', version => {

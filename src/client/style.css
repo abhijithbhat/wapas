@@ -258,3 +258,48 @@ button:disabled { background: #e6ebe7; color: #56655f; cursor: default; }
 .idea-toggle span { grid-area: 1 / 1; overflow-wrap: anywhere; }
 .idea-toggle span[aria-hidden="true"] { visibility: hidden; }
 .idea-toggle[aria-disabled="true"] { cursor: default; background: #e6ebe7; color: #364f49; }
+
+.profiles, .translation, .verification, .shortcuts, .voice-review { min-width: 0; overflow-wrap: anywhere; }
+.profiles summary { cursor: pointer; color: var(--green); padding-block: .7rem; font-weight: 600; }
+.profiles input { display: block; margin-top: .3rem; width: 100%; }
+.profiles button, .verification .listen { min-height: 48px; }
+.profiles bdi, .language-toggle span { min-width: 0; }
+.translation, .verification, .translation-editor { gap: .65rem; }
+.language-toggle.quiet {
+  text-align: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .45rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--line);
+  color: var(--green);
+}
+.language-toggle span:last-child { font-weight: 500; }
+.language-toggle span:last-child::after {
+  content: "";
+  display: inline-block;
+  width: .42rem;
+  height: .42rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  margin: 0 .3rem .22rem .75rem;
+  transform: rotate(45deg);
+}
+.language-toggle[aria-expanded="true"] span:last-child::after { transform: rotate(225deg); margin-bottom: 0; }
+.languages button { padding-inline: .6rem; }
+.languages button[aria-pressed="true"] { border: 2px solid var(--green); text-decoration: underline; text-underline-offset: .24em; }
+.translation-editor { background: #f2f6f1; padding: .85rem; border-radius: 1rem; }
+.translation-editor small { display: block; }
+.translation-editor textarea { min-height: 5rem; }
+.verification .listen { max-width: 100%; margin: 0; }
+.verification { border-top: 1px solid var(--line); padding-top: 1rem; }
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .85rem;
+  border-top: 1px solid #bfd7ca;
+  margin-top: .8rem;
+  padding-top: .65rem;
+}
+.comparison p { white-space: pre-wrap; font-size: 1.18rem; }
+.shortcuts .choices { margin-top: .4rem; }

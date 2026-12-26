@@ -8,7 +8,7 @@ A daughter asks if she should visit on Sunday. Her father starts typing “Yes.�
 
 Wapas is an assistive communication prototype for adults who can read and tap but cannot rely on speech. **Every reply stays with the question it answers.** When a new question starts, Wapas pauses sending and keeps the earlier draft. The participant can finish it, answer the new question separately or stay silent.
 
-[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Planned Sarvam integrations](#planned-sarvam-integrations)
+[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Languages and family phrases](docs/TRANSLATION.md)
 
 ## What works today
 
@@ -23,6 +23,8 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 **Stage 05A lets the participant lead.** Tap **Hold my turn** to show which question you’re still answering. Your words stay private, and your family member can keep asking questions. **Release my turn** clears the signal and keeps your draft. **I want to say something** opens a blank message even before the first question. Check the exact words, language and voice before **Send text** or, when authorized, **Speak**. **Cancel message** returns to an uninterrupted reply. After an interruption, choose the draft to continue.
 
 **Stage 06 adds optional [private reply suggestions](docs/SUGGESTIONS.md).** Repeat, a moment, clarification and typing work immediately. With a separate operator grant and family permission, **Get suggestions** requests a question-form check from Prism. For a clear, supported question, Sarvam 105B can draft up to three constrained options in the selected reply language. **Show suggestions** opens the private list. Select wording to edit it. Only your explicit send or Speak delivers it. Independent messages have no suggestions.
+
+**Stage 07 adds [translation previews and family phrases](docs/TRANSLATION.md).** Choose the input language, how to read a question and which language to send or speak. Check the original alongside the translation, edit it and approve the exact words. Two optional profiles keep personally approved shortcuts separate on this tab. Practice uses local examples. A separate owner grant enables the Sarvam translation path.
 
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
@@ -68,7 +70,7 @@ Use two browser windows. In the current build, select **Create room**, then **Co
 | 4 · Participant | Choose **Continue reply**, edit to “ഞായറാഴ്ച വാ.” (Come on Sunday.) and select **Send text**. | The family sees the reply beside Sunday. Monday stays pending. |
 | 5 · Participant | Choose **I want to say something**, type “How was your interview today?” and select **Send text**. | The family sees a separate **New message**. Monday is still pending. |
 
-The English explanations above are reading aids. The app does not translate messages yet. Try the same interruption with two questions of your own.
+To try the same interruption across languages, set the question language to Kannada in step 1. Choose **Read question in** and select Malayalam, then **Try a Practice example**. In step 4, choose English under **Spoken language** to [review the optional translation](docs/TRANSLATION.md).
 
 <details>
 <summary>Running the Stage 01 checkpoint?</summary>
@@ -92,6 +94,7 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 | --- | --- |
 | [React and TypeScript](src/client/main.tsx) | Separate participant and family views. Practice examples are local. The participant can select one, edit it or type an original reply. |
 | [Suggestions](src/server/ideas.ts) | Checks family permission and the latest confirmed question. [Prism](src/server/prism.ts) and [105B](src/server/drafting.ts) share the operator allowance. Only the requesting participant receives validated wording. |
+| [Translation](src/server/translate.ts) | Uses a direct request for the chosen pair. Replies and private question translations stay editable. Only the participant can approve outgoing words. |
 | [Turn reducer](src/turn.ts) | Keeps a separate draft for each question and an independent message with its own ID. Each correction gets a new revision. Starting a new question advances the room generation and clears earlier approval. |
 | [Delivery guard](src/server/guard.ts) | Checks the room generation, draft version and either the question revision or independent message ID. Each hold has a version, and each approved delivery has a unique send ID. Late work cannot silently replace a newer choice. |
 | [Sarvam gateway](src/server/gateway.ts) | Shares the allowance among [Saaras](src/server/saaras.ts), [Bulbul](src/server/bulbul.ts) and [inline cloning](src/server/personal.ts). The [speech controller](src/server/speech.ts) checks the active turn before returning a transcript and before releasing speech. |
@@ -99,7 +102,7 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 ### Privacy and control
 
-- The family never receives a private draft. **Send text** stays available without Sarvam. Only **Speak** sends the approved words to Sarvam. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
+- The family never receives a private draft. **Send text** stays available without Sarvam. In Live, **Translate** sends the selected words and language codes to Sarvam. **Speak** separately sends the approved words for speech. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
 - With family transcription enabled, **Transcribe** sends only the reviewed clip and language choice through the server to Sarvam. Only the family tab gets the unconfirmed transcript. Neither audio nor unconfirmed text is included in room history or reconnect messages.
 - Only the opted-in family tab receives spoken reply audio. If autoplay is blocked, **Play** uses the same clip. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
 - **Play private check** uses a fixed line and plays only for the owner. A separate [consent gate](src/server/consent.ts) binds the reference to one session. Revoke clears the local reference and stops playback. The owner controls the original file. Provider deletion is unverified.
@@ -110,9 +113,9 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 ## Verified results
 
-Local checks used Node.js 24.22.3 LTS and npm 11.5.1. Each column reports a separate run.
+See [Stage 07 evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
 
-| Check | Stage 01 checkpoint | Current build |
+| Check | Stage 01 checkpoint | Stage 06 checkpoint |
 | --- | --- | --- |
 | `npm test` · Vitest | 19 passed | 160 passed |
 | `npm run typecheck` · strict TypeScript | Passed | Passed |
@@ -125,9 +128,9 @@ The browser tests cover the Sunday interruption, all nine display-language pairs
 
 The Playwright suite builds the app and starts a local production server on port 4173. The speech tests run their own loopback server with a test-only provider substitute. If neither Playwright Chromium nor Chrome on macOS is installed, run `npx playwright install chromium` once. To check Practice on a running development server, use `E2E_BASE_URL=http://localhost:3000 npm run test:e2e -- e2e/room.pw.ts`.
 
-## Planned Sarvam integrations
+## Translation limits
 
-Mayura remains a target for optional translation across all six language directions while preserving the original. Provider coverage and translation quality still need verification.
+Local tests cover all six directions with synthetic fixtures. Direct live availability and translation quality remain unverified. If the words look wrong, edit the translation or choose **Use my original words**.
 
 The participant must approve the exact outgoing wording, including any translation. Both people must know when a voice is synthetic. AI must never send or speak on the participant’s behalf without their deliberate action.
 

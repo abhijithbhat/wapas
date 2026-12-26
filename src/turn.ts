@@ -1,5 +1,6 @@
 import { detectReplyLanguage } from './detect.ts'
 import type { IdeaResult } from './ideas.ts'
+import { candidate, direct, hasAddress, type Preview, type Profile, type Purpose, type Translation } from './translation.ts'
 import { languageInfo, stockVoice, type Language, type SpeakerPreferences } from './languages.ts'
 import {
   at, draftId, maxText, messageIdPattern, sameBinding, type Binding, type Question, type QuestionRef, type Review, type Room,
@@ -9,6 +10,7 @@ type Draft = Readonly<{
   text: string
   language: Language
   languageSource: 'detected' | 'preferred' | 'manual'
+  spoken: Language | null
   voice: string
   source: Question | null
   interim: boolean
@@ -17,14 +19,26 @@ type Draft = Readonly<{
 // Stock preferences follow the language. A non-stock selection is pinned in
 // memory across languages and questions until an explicit voice change.
 type VoiceChoice = Readonly<{ stock: SpeakerPreferences; pinned: string | null }>
+type Workspace = {
+  message: { id: string; returnTo: string | null } | null
+  drafts: ReadonlyMap<string, Draft>
+}
+export const checks = ['meaning', 'natural', 'approve'] as const
+type Check = typeof checks[number]
 
 export type Turn = Readonly<{
   room: Room
   locale: Language
   voices: VoiceChoice
   selected: string | null
-  message: { id: string; returnTo: string | null } | null
-  drafts: ReadonlyMap<string, Draft>
+  message: Workspace['message']
+  drafts: Workspace['drafts']
+  profiles: readonly Profile[]
+  profile: number | null
+  parked: ReadonlyMap<number | null, Workspace>
+  reading: Preview | null
+  preview: Preview | null
+  checked: readonly Check[]
   draftVersion: number
   approval: Review | null
   suggestions: readonly string[]
@@ -45,6 +59,13 @@ export type Action =
   | { type: 'reselect'; questionId: string }
   | { type: 'locale'; language: Language }
   | { type: 'language'; language: Language | 'auto' }
+  | { type: 'profile'; index: number | null; save?: Profile }
+  | { type: 'spoken' | 'reading'; language: Language | null }
+  | { type: 'translate'; purpose: Purpose }
+  | { type: 'translated'; purpose: Purpose; key: Binding; text: string | null; practice: boolean }
+  | { type: 'manual'; purpose: Purpose; text: string }
+  | { type: 'check'; item: Check; checked: boolean }
+  | { type: 'translationAccess' }
   | { type: 'voice'; voice: string }
   | { type: 'suggestions'; key: Binding; options: readonly string[]; status?: Turn['ideaStatus'] }
   | { type: 'approve' }
@@ -56,7 +77,7 @@ function preferredVoice(language: Language, voices: VoiceChoice) {
 function blank(language: Language, voices: VoiceChoice): Draft {
   return {
     text: '', language, languageSource: 'preferred', voice: preferredVoice(language, voices),
-    source: null, interim: false,
+    source: null, interim: false, spoken: null,
   }
 }
 
@@ -64,7 +85,7 @@ function resolve(draft: Draft, state: Turn, mode: Language | 'auto'): Draft {
   const result = mode === 'auto' ? detectReplyLanguage(draft.text) : mode
   const language = result ?? state.locale
   const languageSource = mode !== 'auto' ? 'manual' : result ? 'detected' : 'preferred'
-  const voice = language === draft.language ? draft.voice : preferredVoice(language, state.voices)
+  const voice = draft.spoken || language === draft.language ? draft.voice : preferredVoice(language, state.voices)
   return { ...draft, language, languageSource, voice }
 }
 
@@ -73,6 +94,7 @@ export function initialTurn(room: Room, locale: Language, speakers: SpeakerPrefe
   return {
     room, locale, voices, message: null, selected: room.questions.at(-1)?.id ?? null,
     drafts: new Map(room.questions.map(q => [q.id, blank(locale, voices)])),
+    profiles: [], profile: null, parked: new Map(), reading: null, preview: null, checked: [],
     draftVersion: 0, approval: null, suggestions: [], ideaStatus: 'idle',
   }
 }
@@ -82,15 +104,71 @@ export function binding(state: Turn): Binding | null {
   const question = room.questions.find(q => q.id === selected)
   const draft = selected && state.drafts.get(selected)
   if (room.closed || room.input || !draft || !selected) return null
-  const key = { ...at(room), draftVersion, language: draft.language, voice: draft.voice }
+  const key = { ...at(room), draftVersion, language: draft.spoken ?? draft.language, voice: draft.voice }
   if (selected === state.message?.id) return { ...key, kind: 'message', messageId: selected }
   return question ? { ...key, questionId: question.id, revision: question.revision } : null
 }
 
+export function needsTranslation(draft: Draft) {
+  return !!draft.spoken && draft.spoken !== draft.language
+}
+
+export function outgoing(state: Turn, draft: Draft) {
+  return needsTranslation(draft) ? state.preview?.text ?? '' : draft.text
+}
+
+export function verified(state: Turn) {
+  return !!state.preview?.text.trim() && checks.every(item => state.checked.includes(item))
+}
+
+export function translationFor(state: Turn, purpose: Purpose): Translation | null {
+  const key = binding(state)
+  if (!key) return null
+  const draft = state.drafts.get(draftId(key))!
+  const original = purpose === 'reading' ? state.room.questions.find(q => q.id === key.questionId) : draft
+  const target = purpose === 'reading' ? state.reading?.language : draft.spoken
+  if (!original?.text.trim() || !target || !direct(original.language, target)) return null
+  return { input: original.text, source: original.language, target }
+}
+
 function approve(state: Turn): Turn {
   const key = binding(state)
-  const text = key && state.drafts.get(draftId(key))?.text
+  const draft = key && state.drafts.get(draftId(key))
+  if (!draft?.text.trim() || (needsTranslation(draft) && (!verified(state) ||
+      state.preview?.language !== draft.spoken))) return state
+  const text = outgoing(state, draft)
   return key && text?.trim() ? { ...state, approval: { ...key, text } } : state
+}
+
+// Changing the active person parks the original drafts only. Previews and
+// approvals cannot travel between people, even on a switch back.
+function changeProfile(state: Turn, { index, save }: Extract<Action, { type: 'profile' }>): Turn {
+  const profiles = [...state.profiles]
+  if (save) {
+    if (index === null || index < 0 || index > profiles.length || index >= 2 || !save.label.trim() ||
+        save.label.length > 48 || (profiles[index] && profiles[index].label !== save.label) ||
+        profiles.some((p, i) => i !== index && p.label === save.label) ||
+        Object.values(save.words).some(w => w.address.length > 48 || w.phrases.length > 3 ||
+          w.phrases.some(s => s.length > 100))) return state
+    profiles[index] = save
+  }
+  if (index === state.profile) return { ...state, profiles }
+  if (index !== null && !profiles[index]) return state
+  const parked = new Map(state.parked)
+  parked.set(state.profile, { drafts: state.drafts, message: state.message })
+  const workspace = parked.get(index)
+  parked.delete(index)
+  const drafts = new Map(workspace?.drafts)
+  for (const { id } of state.room.questions) {
+    if (!drafts.has(id)) drafts.set(id, blank(state.locale, state.voices))
+  }
+  const message = workspace?.message ? { ...workspace.message, returnTo: null } : null
+  const selected = state.selected === state.message?.id ? message?.id ?? null : state.selected
+  return { ...state, profiles, profile: index, parked, drafts, selected, message }
+}
+
+function unavailable(p: Preview | null): Preview | null {
+  return p && { language: p.language, text: '', origin: 'unavailable' }
 }
 
 export function turn(state: Turn, action: Action): Turn {
@@ -107,19 +185,26 @@ export function turn(state: Turn, action: Action): Turn {
     if (!sameBinding(key, action.ideaKey!) || key.questionId !== action.questionId ||
         state.ideaStatus !== 'ready' || !state.suggestions.includes(action.text)) return state
   }
-  const next = { ...state, draftVersion: state.draftVersion + 1, approval: null, suggestions: [], ideaStatus: 'idle' as const }
-  if (action.type === 'pause') return next
+  const next = { ...state, draftVersion: state.draftVersion + 1, approval: null, suggestions: [], ideaStatus: 'idle' as const,
+    reading: state.reading?.origin === 'loading' ? unavailable(state.reading) : state.reading, preview: null, checked: [] }
+  if (action.type === 'profile') return changeProfile({ ...next, reading: null }, action)
+  if (action.type === 'translationAccess') {
+    // Changing the provider grant cannot replace a participant's manual edit.
+    const reset = (p: Preview | null) => p?.origin === 'manual' ? p : unavailable(p)
+    return { ...next, reading: reset(state.reading), preview: reset(state.preview) }
+  }
+  if (action.type === 'pause') return { ...next, preview: state.preview?.origin === 'loading' ? unavailable(state.preview) : state.preview }
   if (action.type === 'sent') {
     const key = binding(state)
     if (!key || !sameBinding(key, action.review) ||
-        state.drafts.get(draftId(key))?.text !== action.review.text) return state
+        outgoing(state, state.drafts.get(draftId(key))!) !== action.review.text) return state
     const drafts = new Map(state.drafts)
     if (key.kind === 'message') {
       drafts.delete(key.messageId)
       return { ...next, drafts, message: null, selected: null }
     }
     drafts.set(key.questionId, blank(state.locale, state.voices))
-    return { ...next, drafts, selected: null }
+    return { ...next, drafts, selected: null, reading: null }
   }
   if (action.type === 'room') {
     const { room } = action
@@ -132,12 +217,12 @@ export function turn(state: Turn, action: Action): Turn {
     // Never redirect typing to a second question. Returning requires a deliberate choice.
     const first = !state.message && state.room.questions.length === 0 && !room.input
     const message = state.message && { ...state.message, returnTo: null }
-    return { ...next, room, drafts, message, selected: first ? room.questions[0]?.id ?? null : null }
+    return { ...next, room, drafts, message, reading: null, selected: first ? room.questions[0]?.id ?? null : null }
   }
   if (action.type === 'locale') {
     const drafts = new Map(state.drafts)
     for (const [key, draft] of drafts) {
-      if (!draft.text && draft.languageSource !== 'manual') drafts.set(key, blank(action.language, state.voices))
+      if (!draft.text && !draft.spoken && draft.languageSource !== 'manual') drafts.set(key, blank(action.language, state.voices))
     }
     return { ...next, locale: action.language, drafts }
   }
@@ -147,7 +232,7 @@ export function turn(state: Turn, action: Action): Turn {
         (state.message ? state.message.id !== id : state.drafts.has(id))) return state
     const drafts = new Map(state.drafts)
     if (!state.message) drafts.set(id, blank(state.locale, state.voices))
-    return { ...next, drafts, selected: id, message: { id, returnTo: state.selected } }
+    return { ...next, drafts, reading: null, selected: id, message: { id, returnTo: state.selected } }
   }
   if (action.type === 'cancelMessage') {
     if (!state.message) return state
@@ -164,21 +249,60 @@ export function turn(state: Turn, action: Action): Turn {
     const drafts = new Map(state.drafts)
     const draft = drafts.get(messageId)!
     drafts.delete(messageId)
-    const changed = draft.text !== action.text || draft.language !== action.language
+    const changed = (draft.spoken ?? draft.language) !== action.language ||
+      (state.selected === messageId ? outgoing(state, draft) : draft.text) !== action.text
     if (changed) drafts.set(replacement, draft)
     const message = changed ? { ...state.message, id: replacement } : null
     if (state.selected !== messageId) return { ...state, drafts, message }
     return { ...next, drafts, message, selected: message?.id ?? null }
   }
   if (state.room.input && state.selected !== state.message?.id) return state
-  if (action.type === 'approve') return state.approval ? state : approve(next)
+  if (action.type === 'approve') return state.approval ? state : approve({ ...next, preview: state.preview, checked: state.checked })
 
   if ('questionId' in action && (action.questionId === state.message?.id || state.room.input)) return state
   const id = 'questionId' in action ? action.questionId : state.selected
   const draft = id && state.drafts.get(id)
   if (!id || !draft) return state
   if (action.type === 'reselect') {
-    return state.approval?.questionId === id ? state : approve({ ...next, selected: id })
+    return state.approval?.questionId === id ? state : approve({ ...next, reading: null, selected: id })
+  }
+
+  if (action.type === 'reading') {
+    const question = state.room.questions.find(q => q.id === id)
+    if (!question) return state
+    return { ...next, reading: action.language && action.language !== question.language
+      ? { language: action.language, text: '', origin: 'manual' } : null }
+  }
+  if (action.type === 'check') {
+    if (!state.preview?.text.trim()) return state
+    const checked = state.checked.filter(c => c !== action.item && c !== 'approve')
+    if (action.item === 'approve' && checked.length !== checks.length - 1) return state
+    if (action.checked) checked.push(action.item)
+    return { ...next, preview: state.preview, checked }
+  }
+  if (action.type === 'translate' || action.type === 'translated' || action.type === 'manual') {
+    const request = translationFor(state, action.purpose)
+    if (!request) return state
+    const field = action.purpose === 'spoken' ? 'preview' : 'reading'
+    const language = request.target
+    let preview: Preview
+    if (action.type === 'translated') {
+      const key = binding(state)
+      if (!key || !sameBinding(key, action.key) || state[field]?.origin !== 'loading') return state
+      const text = action.text && candidate(request, action.text)
+      const profile = state.profile === null ? undefined : state.profiles[state.profile]
+      preview = text && !(field === 'preview' && hasAddress(text, language, profile))
+        ? { language, text, origin: action.practice ? 'practice' : 'provider' }
+        : { language, text: '', origin: 'unavailable' }
+    } else if (action.type === 'manual') {
+      if (action.text.length > maxText) return state
+      preview = { language, text: action.text, origin: 'manual' }
+    } else {
+      if (state[field]?.text || state[field]?.origin === 'loading') return state
+      preview = { language, text: '', origin: 'loading' }
+    }
+    return field === 'reading' ? { ...next, reading: preview, preview: state.preview?.origin === 'loading' ? null : state.preview }
+      : { ...next, preview }
   }
 
   const drafts = new Map(state.drafts)
@@ -199,18 +323,22 @@ export function turn(state: Turn, action: Action): Turn {
     case 'language':
       drafts.set(id, resolve(draft, state, action.language))
       break
+    case 'spoken':
+      drafts.set(id, { ...draft, spoken: action.language, voice: preferredVoice(action.language ?? draft.language, state.voices) })
+      break
     case 'voice': {
       const { stock } = state.voices
-      next.voices = stockVoice(draft.language, action.voice)
-        ? { stock: { ...stock, [draft.language]: action.voice }, pinned: null }
+      const language = draft.spoken ?? draft.language
+      next.voices = stockVoice(language, action.voice)
+        ? { stock: { ...stock, [language]: action.voice }, pinned: null }
         : { stock, pinned: action.voice }
       for (const [key, entry] of drafts) {
         // A speaker picked for a separate message must not rewrite a parked reply.
         if (entry.text && key !== id && (key === state.message?.id || id === state.message?.id)) continue
-        const voice = preferredVoice(entry.language, next.voices)
+        const voice = preferredVoice(entry.spoken ?? entry.language, next.voices)
         if (entry.voice !== voice) drafts.set(key, { ...entry, voice })
       }
     }
   }
-  return { ...next, selected: id, drafts }
+  return { ...next, selected: id, drafts, reading: id === state.selected ? next.reading : null }
 }

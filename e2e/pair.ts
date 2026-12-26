@@ -6,7 +6,7 @@ import { practice } from '../src/server/practice.ts'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 // The operator and HTTP substitute exist only in this test process. Use the compiled
 // client with real sockets, separate browser contexts and silent PCM samples.
-export async function pair(page: Page, family: Page, send: typeof fetch, blocked = false, read?: (() => Buffer) | 'listen' | 'ideas', now = Date.now) {
+export async function pair(page: Page, family: Page, send: typeof fetch, blocked = false, read?: (() => Buffer) | 'listen' | 'ideas' | 'translate', now = Date.now) {
   const app = express()
   const http = createServer(app)
   const { io, operator } = practice(app, http, now, new Gateway(() => 'fixture', send, now), undefined, typeof read === 'function' ? read : undefined)

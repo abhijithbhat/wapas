@@ -826,3 +826,77 @@ for (const action of ['typing', 'input', 'revoke', 'off', 'expiry', 'disconnect'
     expect(send).toHaveBeenCalledTimes(1)
   })
 }
+
+test('translation grants are scoped to role, revision, generation and attempt, with no reconnection or diagnostics leak', async ctx => {
+  const result = 'Shall I come on Sunday?'
+  const privateWords = 'The blue cup.'
+  const translated = 'ನೀಲಿ ಕಪ್.'
+  const send = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ source_language_code: 'kn-IN', translated_text: result }))
+    .mockResolvedValueOnce(Response.json({ source_language_code: 'en-IN', translated_text: translated }))
+  const { participant, operator, operatorCode, family, room, review, member, connect } = await paired(ctx, send)
+  const initial = snapshot(family)
+  expect(operator('translate ' + operatorCode + ' verified-5')).toContain('Live')
+  const permission = (await initial).translation!
+  expect(permission.allowed).toBe(false)
+  const base = { ...at(room), questionId: review.questionId, revision: 1, attempt: 1, purpose: 'reading', target: 'en-IN' } as const
+  expect(await participant.emitWithAck('translate', { ...base, grant: permission.grant })).toBeNull()
+  expect(await participant.emitWithAck('allowTranslation', { ...permission, allowed: true })).toBe(false)
+  const permitted = snapshot(family)
+  expect(await family.emitWithAck('allowTranslation', { ...permission, allowed: true })).toBe(true)
+  const request = { ...base, grant: (await permitted).translation!.grant }
+  expect(await family.emitWithAck('translate', request)).toBeNull()
+  for (const patch of [
+    { grant: permission.grant }, { revision: 2 }, { generation: 0 }, { roomId: request.questionId },
+    { input: privateWords }, { profile: 'My family' }, { target: 'kn-IN' as const }, { source: 'ml-IN' },
+  ]) expect(await participant.emitWithAck('translate', { ...request, ...patch })).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+  const snapshots: Snapshot[] = []
+  family.on('snapshot', view => snapshots.push(view))
+  expect(await participant.emitWithAck('translate', request)).toBe(result)
+  expect(await participant.emitWithAck('translate', request)).toBeNull()
+  expect(JSON.parse(String(send.mock.calls[0]![1]?.body)).input).toBe(room.questions[0]!.text)
+  const draft = { ...request, purpose: 'spoken', source: 'en-IN', target: 'kn-IN', input: privateWords, attempt: 2 } as const
+  expect(await family.emitWithAck('translate', draft)).toBeNull()
+  expect(await participant.emitWithAck('translate', draft)).toBe(translated)
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(snapshots).toHaveLength(0)
+  const reconnecting = snapshot(participant)
+  family.disconnect()
+  await reconnecting
+  const resumed = await snapshot(connect(member.session))
+  expect(resumed.translation).toBeUndefined()
+  for (const word of [result, privateWords, translated, request.grant]) {
+    expect(JSON.stringify(resumed).includes(word)).toBe(false)
+    expect(operator('status').includes(word)).toBe(false)
+  }
+})
+
+for (const action of ['revoke', 'input', 'cancel', 'off', 'disconnect']) test(
+  'translation in progress is dropped on ' + action + ' even if the provider ignores abort', async ctx => {
+    const pending = deferred<Response>()
+    const started = deferred<AbortSignal>()
+    const send = vi.fn<typeof fetch>(async (_, init) => {
+      started.resolve(init!.signal!)
+      return pending.promise
+    })
+    const { participant, operator, operatorCode, family, room, review } = await paired(ctx, send)
+    const initial = snapshot(family)
+    expect(operator('translate ' + operatorCode + ' verified-5')).toContain('Live')
+    const permission = (await initial).translation!
+    const permitted = snapshot(family)
+    await family.emitWithAck('allowTranslation', { ...permission, allowed: true })
+    const { grant } = (await permitted).translation!
+    const request = { ...at(room), questionId: review.questionId, revision: 1, grant,
+      purpose: 'reading', target: 'en-IN', attempt: 1 } as const
+    const completion = participant.emitWithAck('translate', request)
+    const signal = await started.promise
+    if (action === 'revoke') await family.emitWithAck('allowTranslation', { grant, allowed: false })
+    if (action === 'input') await family.emitWithAck('input', { ...at(room), type: 'inputStarted' })
+    if (action === 'cancel') participant.emit('cancelTranslation', { grant, attempt: 1 })
+    if (action === 'off') operator('off')
+    if (action === 'disconnect') family.disconnect()
+    expect(await completion).toBeNull()
+    expect(signal.aborted).toBe(true)
+    pending.resolve(Response.json({ source_language_code: 'kn-IN', translated_text: 'Shall I come on Sunday?' }))
+    expect(send).toHaveBeenCalledTimes(1)
+  })

@@ -17,7 +17,7 @@ function Room({ access, locale, end, player, header }: {
   player: Playback; header: (live: boolean) => React.ReactNode
 }) {
   const { local, online, busy, act, request, retry, failed, speak, speech, changePersonal, waiting,
-    changeHold, holdBusy, getIdeas, allowIdeas } =
+    changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation } =
     useRoom(access, locale, end, player)
   const [confirm, setConfirm] = useState(false)
   const t = copy[locale]
@@ -35,6 +35,7 @@ function Room({ access, locale, end, player, header }: {
     live, speak, speech, playing: local.view.playing,
     holding: linked ? local.view.holding : null, changeHold, holdBusy,
     ideas: linked ? local.view.ideas : undefined, getIdeas, allowIdeas,
+    translation: linked ? local.view.translation : undefined, translate, allowTranslation,
     mode: local.view.voiceMode, personal: local.view.personal, changePersonal,
     playCheck: waiting ? () => void player.play() : null,
   }

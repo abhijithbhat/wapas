@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { languages, stockVoice, type Language } from '../languages.ts'
-import type { Access, ClientEvents, IdeaRequest, PersonalAction, ServerEvents, Snapshot } from '../protocol.ts'
+import type { Access, ClientEvents, IdeaRequest, PersonalAction, ServerEvents, Snapshot, TranslationRequest } from '../protocol.ts'
 import type { IdeaResult } from '../ideas.ts'
 import { personalLine, personalText } from '../personal.ts'
 import { at, draftId, sameBinding, type QuestionRef, type Review, type Ticket } from '../room.ts'
-import { binding, initialTurn, turn, type Action, type Turn } from '../turn.ts'
+import { binding, initialTurn, translationFor, turn, type Action, type Turn } from '../turn.ts'
+import { practiceTranslation, type Purpose } from '../translation.ts'
 import type { Playback } from './playback.ts'
 
 type Connection = Socket<ServerEvents, ClientEvents>
@@ -90,6 +91,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   const speaking = useRef<Review | null>(null)
   const attempt = useRef(0)
   const thinking = useRef<IdeaRequest | null>(null)
+  const translating = useRef<Pick<TranslationRequest, 'grant' | 'attempt' | 'generation'> | null>(null)
   const socket = useRef<Connection | null>(null)
   const pending = useRef(false)
   const language = useRef(locale)
@@ -113,7 +115,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     if (!key || key.kind === 'message' || state.approval || state.drafts.get(key.questionId)?.text ||
         key.questionId !== state.room.questions.at(-1)?.id) return
     const job = {
-      ...at(key), questionId: key.questionId, revision: key.revision, language: key.language,
+      ...at(key), questionId: key.questionId, revision: key.revision, language: state.drafts.get(key.questionId)!.language,
       grant: ideas.grant, attempt: ++attempt.current,
     }
     thinking.current = job
@@ -141,6 +143,55 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     if (!ok && peer.connected) peer.disconnect()
   }
 
+  async function allowTranslation(allowed: boolean) {
+    const peer = socket.current
+    const grant = local?.view.translation?.grant
+    if (!peer?.connected || !grant || local?.view.role !== 'family') return
+    const ok = await peer.timeout(2000).emitWithAck('allowTranslation', { grant, allowed }).catch(() => false)
+    if (!ok && peer.connected) peer.disconnect()
+  }
+
+  function cancelTranslation() {
+    const job = translating.current
+    translating.current = null
+    if (job && socket.current?.connected) {
+      socket.current.emit('cancelTranslation', { grant: job.grant, attempt: job.attempt })
+    }
+  }
+
+  async function translate(purpose: Purpose) {
+    const peer = socket.current
+    if (!local || !peer?.connected || !online || !local.view.paired || local.view.role !== 'participant' ||
+        pending.current || speaking.current || translating.current || local.view.playing) return
+    const { state, view } = local
+    const words = translationFor(state, purpose)
+    const start = { type: 'translate', purpose } as const
+    const next = turn(state, start)
+    const key = binding(next)
+    if (!key || !words || next === state) return
+    const permission = view.translation
+    if (view.live && (!permission || (purpose === 'reading' && !permission.allowed))) return
+    act(start)
+    function finish(text: string | null) {
+      setLocal(prev => !prev || prev.view.live !== view.live ||
+        prev.view.translation?.grant !== permission?.grant ? prev : {
+        ...prev, state: turn(prev.state, { type: 'translated', key: key!, purpose, text, practice: !view.live }),
+      })
+    }
+    if (!view.live) return finish(practiceTranslation(words))
+    const job = { ...at(key), grant: permission!.grant, attempt: ++attempt.current, target: words.target }
+    const request: TranslationRequest = purpose === 'reading'
+      ? { ...job, purpose, questionId: key.questionId!, revision: key.revision! }
+      : { ...job, purpose, source: words.source, input: words.input, ...(key.kind === 'message'
+        ? { kind: key.kind, messageId: key.messageId } : { questionId: key.questionId, revision: key.revision }) }
+    translating.current = job
+    const text = await peer.timeout(7000).volatile.emitWithAck('translate', request).catch(() => null)
+    if (translating.current !== job) return
+    if (!text) cancelTranslation()
+    translating.current = null
+    finish(text)
+  }
+
   async function changeHold(target: QuestionRef, active: boolean) {
     const peer = socket.current
     const view = local?.view
@@ -166,8 +217,9 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
 
   function act(action: Action) {
     cancelIdeas()
+    cancelTranslation()
     const hold = local?.view.holding
-    if (hold && (action.type === 'openMessage' ||
+    if (hold && (action.type === 'openMessage' || action.type === 'profile' ||
         (action.type === 'discard' && action.questionId === hold.questionId) ||
         (action.type === 'reselect' && action.questionId !== hold.questionId))) {
       void changeHold(hold, false)
@@ -261,6 +313,8 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     })
     peer.on('stop', id => player.stop(id))
     peer.on('snapshot', view => {
+      if (translating.current && (view.translation?.grant !== translating.current.grant ||
+          view.room.generation !== translating.current.generation)) translating.current = null
       if (thinking.current && (view.ideas?.grant !== thinking.current.grant ||
           view.room.generation !== thinking.current.generation)) thinking.current = null
       const speakers = generation < 0 && view.role === 'participant' ? loadSpeakers() : undefined
@@ -277,6 +331,8 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
             view.room.generation < prev.view.room.generation)) return prev
         let state = prev ? turn(prev.state, { type: 'room', room: view.room })
           : initialTurn(view.room, language.current, speakers)
+        if (prev && (prev.view.translation?.grant !== view.translation?.grant || prev.view.live !== view.live) &&
+            (state.preview || state.reading)) state = turn(state, { type: 'translationAccess' })
         if (prev?.view.ideas?.grant !== view.ideas?.grant && state.ideaStatus !== 'idle') {
           state = { ...state, suggestions: [], ideaStatus: view.ideas ? 'idle' : 'unavailable' }
         }
@@ -294,6 +350,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     return () => {
       player.close()
       thinking.current = null
+      translating.current = null
       speaking.current = null
       clearTimeout(timer)
       window.removeEventListener('offline', offline)
@@ -341,7 +398,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   }
 
   return { local, online, failed, busy, act, request, speak, speech, changePersonal, waiting,
-    changeHold, holdBusy, getIdeas, allowIdeas, retry: () => {
+    changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }
 }

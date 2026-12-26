@@ -36,6 +36,7 @@ export type Snapshot = {
   // Only the paired family tab gets this transient upload permission.
   recognition?: string
   ideas?: IdeaPermission
+  translation?: TranslationPermission
   operatorCode: string | null
   playing: boolean
   voiceMode: VoiceMode
@@ -43,11 +44,21 @@ export type Snapshot = {
 }
 export type Command = 'invite' | 'revoke' | 'end' | 'leave'
 export type IdeaPermission = { grant: string; allowed: boolean }
+export type TranslationPermission = { grant: string; allowed: boolean }
+export type TranslationRequest = Pick<Room, 'roomId' | 'generation'> & {
+  grant: string; attempt: number; target: Language
+} & (
+  | (QuestionRef & { purpose: 'reading' })
+  | (Target & { purpose: 'spoken'; source: Language; input: string })
+)
 export type IdeaRequest = QuestionRef & Pick<Room, 'roomId' | 'generation'> & {
   grant: string; attempt: number; language: Language
 }
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
+  allowTranslation: (permission: TranslationPermission, reply: Ack) => void
+  translate: (request: TranslationRequest, reply: (text: string | null) => void) => void
+  cancelTranslation: (request: Pick<TranslationRequest, 'grant' | 'attempt'>) => void
   allowIdeas: (permission: IdeaPermission, reply: Ack) => void
   ideas: (request: IdeaRequest, reply: (result: IdeaResult) => void) => void
   cancelIdeas: (request: Pick<IdeaRequest, 'grant' | 'attempt'>) => void

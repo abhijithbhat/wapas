@@ -8,6 +8,8 @@ import { inspectQuestion, type IdeaResult } from '../ideas.ts'
 import { classify, defaults, type Thresholds } from './prism.ts'
 import { planFor } from '../choices.ts'
 import { draftOptions } from './drafting.ts'
+import { translate, translationBody } from './translate.ts'
+import type { Translation } from '../translation.ts'
 
 export const liveLifetime = 5 * 60_000
 const maxCalls = 5
@@ -52,6 +54,17 @@ export class Gateway {
   }
 
   get diagnostics() { return { ...this.#ideas } }
+
+  async translate(roomId: string, request: Translation, cancelled: AbortSignal) {
+    const body = translationBody(request)
+    if (!body) return null
+    const bytes = Buffer.byteLength(request.input)
+    const reserve = Math.ceil(bytes * creditsPerThousand / 1000)
+    // Leave room for a separate Speak. Never retry via another language.
+    if (this.#attempts + 1 >= maxCalls || this.#reserved + reserve >= creditCeiling) return null
+    return this.#run(roomId, cancelled, bytes, reserve, (key, signal) =>
+      translate(this.#send, key, request, body, signal), false, 6000)
+  }
 
   // One deliberate request may consume two separately reserved attempts.
   // No history, work keys, private drafts or voice settings reach either service.

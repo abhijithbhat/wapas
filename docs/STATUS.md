@@ -1,5 +1,76 @@
 # Wapas status
 
+## Stage 07 · Translation review and family phrases
+
+**Implemented locally.** Practice uses a small set of labelled examples and manual editing. All provider and speech tests used fixtures. Additional spend was ₹0. No live requests, human language review, personal recordings or new dependencies. See the [trilingual Practice guide and participant checklist](TRANSLATION.md).
+
+### What changed
+
+- The participant can choose an input language, a reading language for the confirmed question and a spoken language for replies or independent messages. Auto identifies input only. The original remains visible. The outgoing comparison shows the question or independent message, original words, target text, language and voice. A translation needs three deliberate checks and a separate **Send text** or **Speak**. Keeping the original bypasses translation.
+- One or two optional relationship profiles live in the participant tab. Each language has an optional form of address and up to three explicitly saved phrases. Tapping a shortcut inserts the selected wording. Switching profiles parks the original drafts separately, drops previews and clears approval. It does not change the connected device. Reload and room end clear the profiles.
+- The [server adapter](../src/server/translate.ts) follows the [Sarvam API reference](https://docs.sarvam.ai/api-reference/text/translate-text) and [translation guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-processing/translation). Every supported request targets `POST /translate` with `sarvam-translate:v1`, formal mode, explicit `source_language_code` and `target_language_code`. The app never routes through a third language. Same-language selections make no request.
+- The separate `translate` grant uses the existing loopback, owner, paired-room, playback and spending controls. Reading a confirmed question also requires family permission. An explicit translation of a draft sends the selected words and language settings. Profiles stay local. Only the requesting participant receives the result. A failed request keeps manual editing and the original available.
+
+### Evidence
+
+| Input | Direct targets tested separately | Local observations | Live verification |
+| --- | --- | --- | --- |
+| ಕನ್ನಡ · `kn-IN` | `ml-IN`, `en-IN` | Positive and negative fixtures, question reading, editable output, same-language bypass | Neither direction tested live |
+| മലയാളം · `ml-IN` | `kn-IN`, `en-IN` | Positive and negative fixtures, question reading, editable output, same-language bypass | Neither direction tested live |
+| English · `en-IN` | `kn-IN`, `ml-IN` | Positive and negative fixtures, question reading, editable output, same-language bypass | Neither direction tested live |
+
+| Local command | Observed result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Passed on Node.js 24.7.0. The installed runtime is below the package's declared 24.11 minimum. |
+| `npm test` | 194 passed in 10 files. Checked one direct request per pair, refusal of unsupported responses, numerals, time, Sunday versus Monday, negation, name correction, timeout, edit races, permission withdrawal, disconnect, profile isolation and stale approvals. |
+| `npm run test:e2e` | 76 passed in Google Chrome. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e` | 76 passed in Playwright WebKit. |
+| `npm run test:e2e -- e2e/translation.pw.ts e2e/ideas.pw.ts` | After the comparison layout and shortcut fixes, 22 passed in Chrome and 22 with `WAPAS_TEST_BROWSER=webkit`. Rechecked the phone-width review and Kannada shortcuts visually with Malayalam selected for output. |
+
+The sandbox initially denied loopback binding. The local tests passed with loopback access. Two separate browser contexts exercised all nine interface combinations at 320 CSS pixels and 200% text. Checks covered language tags and horizontal fit. Sampled family socket frames and reconnect snapshots excluded private drafts, profiles and pending translations. A mixed-language interruption paused the earlier answer. Returning to Sunday preserved a bare yes. Only a deliberately chosen longer phrase was sent, and Monday stayed pending.
+
+In a separate fixture exchange, the participant previewed Kannada in Malayalam, switched to English, changed voice and corrected a time. Each change cleared the previous approval. Only the final explicit Speak led to a synthetic playback request. A manual visual inspection of a Kannada question and Malayalam answer showed native script on both screens and exposed a clarification shortcut following the spoken language. The shortcut and the suggestion language tag now follow the input language.
+
+**Open checks.** The docs list the languages and direction categories. Real access, output quality, latency, pronunciation, provider handling and billing are unverified for all six directions. Automated checks can miss a wrong name, form of address or meaning and can reject valid wording. Physical phones, native input methods, assistive technology announcements and native-speaker judgments remain untested in all three languages.
+
+**Next manual check at ₹0.** In Practice, type “ಭಾನುವಾರ ಬಾ.” in Kannada, preview Malayalam and check “ഞായറാഴ്ച വാ.”. Switch the spoken language to English. Confirm that approval is gone, review “Come on Sunday.” and send only those words. Check the original question and the single English answer on the family screen.
+
+## Stage 06A follow-up · Second X post
+
+**Local Practice capture.** In a fresh room, two independent Playwright contexts joined using the real invitation. Before any family question, Appa selected **I want to say something**, typed “How did your interview go?” and selected **Send text**. The question was absent from the daughter's view and the monitored socket traffic before send. Both screens then showed exactly one separate **New message** and zero replies. The capture recorded two socket connections and no off-site page requests. The room was closed.
+
+Both English graphics use a crop of the daughter's received message. The square also shows Appa's actual composer before sending. The family illustration, phone frame and typography are presentation artwork. Both designs label Practice. No live provider, voice, personal recording or in-app translation was used.
+
+- Verified the 1600 × 2000 portrait and 1600 × 1600 square PNGs in the Desktop export folder. Checked decoding, dimensions, native-size and 400-pixel previews, spelling, margins and visibility of the question. No invitation, browser chrome, personal information or text metadata was visible in the exports. The four earlier demo files retained their original checksums.
+- Separately checked independent sends across all nine interface combinations of ಕನ್ನಡ (`kn-IN`), മലയാളം (`ml-IN`) and English (`en-IN`). Each recipient saw the expected original text, language tag and localized message heading. Physical phones, assistive technology and X's processing remain untested. Nothing was uploaded or published.
+
+## Stage 06A · Automated Day 1 demonstration
+
+**Recorded locally in Practice.** Playwright used two isolated Chromium contexts with touch input, 440 × 956 CSS pixel viewports and 2× capture. The participant created a temporary room and the family joined through its real invitation. Recording started after both screens showed a connection and the invitation was gone. The room was closed after capture. Only the status document changed in the repository.
+
+| Language | Visible in the recording |
+| --- | --- |
+| ಕನ್ನಡ · `kn-IN` | Typed and confirmed Sunday question, local visit options, private draft, edited reply and delivery to Sunday. |
+| മലയാളം · `ml-IN` | Appa's initial controls, incoming-question notice and original Kannada question in the Malayalam interface. Appa then switched his display to English. |
+| English · `en-IN` | Daughter's controls, Monday interruption, deliberate return to Sunday, separate interview question and editorial captions. |
+
+**Observed exchange.** The family saw the hold on Sunday. Starting Monday removed Send text and disabled Continue reply. The original draft reappeared under Sunday and stayed absent from the family view. After Continue reply, the participant edited the Kannada text and chose Send text. Both screens showed one Sunday reply and Monday pending. Starting and sending a separate message left Monday pending. The recording run observed two socket connections, no sampled private wording in the monitored traffic before send and no off-site page requests.
+
+**Export checks.** The four files are in the Desktop folder `Wapas-Demo-Exports` outside Git. Both MP4s have burned-in English captions, no audio stream, constant 30 fps, 1920 × 1080 H.264 High video, 4:2:0 colour and fast start. FFmpeg decoded both files completely. Apple AVFoundation reported both playable and decoded a frame from each. Final copies matched the verified files byte for byte.
+
+| Export | Observed result |
+| --- | --- |
+| `Wapas-Demo-Day1.mp4` | 49.2 seconds, 1,476 frames. Includes the independent message. |
+| `Wapas-Social-Day1.mp4` | 29.9 seconds, 897 frames. Focuses on the interrupted reply. |
+| `Wapas-Thumbnail.png` | 1920 × 1080, using the recorded participant view with both questions pending. |
+| `Wapas-Demo-Day1.srt` | 15 English cues parsed with no overlapping times or cues past the video end. |
+
+The two recordings share one clock. At the checked question, hold, pause and delivery events, the exported views changed within one frame of each other. An initial crop missed Send text. Reframing and aligning the crop to the captured scroll position kept the editor and action visible. Inspected frames across both cuts showed readable native scripts and captions with no visible missing glyphs, invitation, QR code, credentials or desktop content.
+
+**Separate regression checks.** With the local Node.js 24.7.0 runtime, `npm test` passed 160 tests in nine files. A selected Chrome run of `room`, `initiative` and `ideas` passed 16 scenarios, including all nine display pairs at 320 CSS pixels and 200% text, interruption across languages, unrelated questions, draft privacy, delayed suggestions, provider failure and reconnection. Model tests used fixtures separate from the recording. An earlier run with a bundled Node runtime could not load the Vitest native binding and its Playwright worker stalled during shutdown. No dependencies were changed.
+
+**Limits.** Practice provides local wording and text delivery. The English subtitles are editorial reading aids. No live recognition, model generation, speech, personal recording, paid request or in-app translation was used. All six translation directions, native-speaker review, physical phones, assistive technology and playback after platform transcoding remain unverified. No upload or publication was attempted.
+
 ## Stage 06 · Private question classification and reply suggestions
 
 **Implemented and checked locally with fixtures.** No live model or speech request, credential, personal recording, new dependency or additional spending was needed. See the [Practice steps and owner-only real-run checklist](SUGGESTIONS.md).

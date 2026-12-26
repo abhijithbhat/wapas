@@ -1,0 +1,24 @@
+import { candidate, direct, type Translation } from '../translation.ts'
+import { maxText } from '../room.ts'
+import { readJsonResponse } from './response.ts'
+
+export function translationBody({ input, source, target }: Translation) {
+  if (!direct(source, target) || !input.trim() || input.length > maxText || /[\p{Surrogate}\p{Bidi_Control}]/u.test(input)) return null
+  return JSON.stringify({
+    input, model: 'sarvam-translate:v1', source_language_code: source, target_language_code: target,
+    mode: 'formal', numerals_format: 'international',
+  })
+}
+
+export async function translate(send: typeof fetch, key: string, translation: Translation, body: string,
+  signal: AbortSignal) {
+  signal.throwIfAborted()
+  const response = await send('https://api.sarvam.ai/translate', {
+    method: 'POST', redirect: 'error', headers: { 'api-subscription-key': key, 'Content-Type': 'application/json' },
+    body, signal,
+  })
+  const data = await readJsonResponse(response, signal, 16_384)
+  if (data.source_language_code !== translation.source || typeof data.translated_text !== 'string' ||
+      ('target_language_code' in data && data.target_language_code !== translation.target)) return null
+  return candidate(translation, data.translated_text)
+}

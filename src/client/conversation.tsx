@@ -52,14 +52,18 @@ function VoiceLabel({ language, voice, t }: { language: Language; voice: string;
   </small>
 }
 
+export function OriginalLink({ original, t }: { original: Original; t: Words }) {
+  return <button className="quiet" aria-controls={'sent-' + original.sendId}
+    onClick={() => document.getElementById('sent-' + original.sendId)?.focus()}>{t.originalMessage}</button>
+}
+
 function Reference({ original, t }: { original: Original; t: Words }) {
   return <div className="reference">
     {original.kind === 'reply' && <>
       <small>{t.originalQuestion}</small>
       <p lang={original.source.language}>{original.source.text}</p>
     </>}
-    <button className="quiet" aria-controls={'sent-' + original.sendId}
-      onClick={() => document.getElementById('sent-' + original.sendId)?.focus()}>{t.originalMessage}</button>
+    <OriginalLink original={original} t={t} />
     <p lang={original.language}>{original.text}</p>
   </div>
 }

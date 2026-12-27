@@ -29,11 +29,13 @@ export const practiceQuestions: readonly Example[] = [
   { 'en-IN': 'Shall I come on Sunday?', 'kn-IN': 'ನಾನು ಭಾನುವಾರ ಬರಲಾ?', 'ml-IN': 'ഞായറാഴ്ച ഞാൻ വരട്ടേ?' },
   { 'en-IN': 'What about Monday?', 'kn-IN': 'ಸೋಮವಾರ ಹೇಗೆ?', 'ml-IN': 'തിങ്കളാഴ്ച ആയാലോ?' },
 ]
-const yes = { 'en-IN': 'Yes', 'kn-IN': 'ಹೌದು', 'ml-IN': 'അതെ' }
+export const yes = { 'en-IN': 'Yes', 'kn-IN': 'ಹೌದು', 'ml-IN': 'അതെ' }
+export const visitQuestion = { 'en-IN': 'Dad, shall I come on Sunday?', 'kn-IN': 'ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?', 'ml-IN': 'അച്ഛാ, ഞായറാഴ്ച ഞാൻ വരട്ടേ?' }
+export const interview = { 'en-IN': 'How did your interview go?', 'kn-IN': 'ನಿನ್ನ ಸಂದರ್ಶನ ಹೇಗಾಯಿತು?', 'ml-IN': 'നിന്റെ ഇന്റർവ്യൂ എങ്ങനെയുണ്ടായിരുന്നു?' }
 const no = { 'en-IN': 'No', 'kn-IN': 'ಇಲ್ಲ', 'ml-IN': 'ഇല്ല' }
 const examples: Example[] = [
   yes, no,
-  { 'en-IN': 'Dad, shall I come on Sunday?', 'kn-IN': 'ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?', 'ml-IN': 'അച്ഛാ, ഞായറാഴ്ച ഞാൻ വരട്ടേ?' },
+  visitQuestion,
   ...practiceQuestions,
   { 'en-IN': 'Come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬಾ.', 'ml-IN': 'ഞായറാഴ്ച വാ.' },
   { 'en-IN': 'Please come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬನ್ನಿ.', 'ml-IN': 'ഞായറാഴ്ച വരൂ.' },
@@ -42,7 +44,7 @@ const examples: Example[] = [
   { 'en-IN': 'Maya will not come on Monday at 5:30.', 'kn-IN': 'ಮಾಯಾ ಸೋಮವಾರ 5:30ಕ್ಕೆ ಬರುವುದಿಲ್ಲ.', 'ml-IN': 'മായ തിങ്കളാഴ്ച 5:30ന് വരില്ല.' },
   { 'en-IN': 'Tea?', 'kn-IN': 'ಚಹಾ ಬೇಕೇ?', 'ml-IN': 'ചായ വേണോ?' },
   { 'en-IN': 'Tea is enough.', 'kn-IN': 'ಚಹಾ ಸಾಕು.', 'ml-IN': 'ചായ മതി.' },
-  { 'en-IN': 'How did your interview go?', 'kn-IN': 'ನಿನ್ನ ಸಂದರ್ಶನ ಹೇಗಾಯಿತು?', 'ml-IN': 'നിന്റെ ഇന്റർവ്യൂ എങ്ങനെയുണ്ടായിരുന്നു?' },
+  interview,
 ]
 const key = (s: string) => s.normalize('NFC').trim().toLowerCase().replace(/[.!?]+$/, '')
 export function practiceTranslation({ input, source, target }: Translation) {

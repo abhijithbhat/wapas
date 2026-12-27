@@ -9,6 +9,7 @@ import { enter, launch, remember, useRoom } from './session.ts'
 import { Playback } from './playback.ts'
 import { VoiceBar } from './personal.tsx'
 import './style.css'
+import { FirstUse } from './first-use.tsx'
 
 type Exit = 'expired' | 'ended' | 'left'
 
@@ -159,22 +160,26 @@ function App() {
     setMessage(reason)
   }
 
+  const brand = <div className="brand" lang="en">
+    <svg width="38" height="38" viewBox="0 0 36 36" aria-hidden="true">
+      <path fill="currentColor" d="M3 15C3 7 9 2 18 2s15 5 15 14-6 15-15 15c-2 0-4-.2-6-1l-8 4 1.6-9A17 17 0 0 1 3 15Z"/>
+      <path d="m10 13 4 9 4-8 4 8 4-9" fill="none" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+    Wapas
+  </div>
+  const change = (language: Language) => setPage(p => ({ ...p, locale: language }))
   const header = (connected?: boolean) => <header className={access ? 'in-room' : ''}>
       <div className="identity">
-        <div className="brand" lang="en">
-          <svg width="38" height="38" viewBox="0 0 36 36" aria-hidden="true">
-            <path fill="currentColor" d="M3 15C3 7 9 2 18 2s15 5 15 14-6 15-15 15c-2 0-4-.2-6-1l-8 4 1.6-9A17 17 0 0 1 3 15Z"/>
-            <path d="m10 13 4 9 4-8 4 8 4-9" stroke="white" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          Wapas
-        </div>
+        {brand}
         {connected && <span className="presence" role="status">{t.paired}</span>}
       </div>
       {!access && <span className="mode" role="status">{t.practice} · {t.textReplies}</span>}
-      <LanguageChoice label={t.locale} value={locale} change={language => setPage(p => ({ ...p, locale: language }))} />
+      <LanguageChoice label={t.locale} value={locale} change={change} />
     </header>
 
   if (access) return <Room access={access} end={end} locale={locale} player={player} header={header} />
+  if (!joining && (!message || message === 'unavailable')) return <FirstUse brand={brand} locale={locale}
+    change={change} working={working} start={start} unavailable={message === 'unavailable'} />
   return <>
     {header(false)}
     {message && message !== 'unavailable' ? <main className="room">
@@ -189,20 +194,16 @@ function App() {
       </main>
       : <main className="hero">
         <div className="welcome">
-          {joining ? <h1>{t.joinTitle}</h1> : <h1>{t.title} <em>{t.emphasis}</em></h1>}
-          <p>{joining ? t.joinHelp : t.intro}</p>
-          {joining && localOperator && <label className="listen">
+          <h1>{t.joinTitle}</h1>
+          <p>{t.joinHelp}</p>
+          {localOperator && <label className="listen">
             <input type="checkbox" checked={listen} disabled={working} onChange={e => setListen(e.target.checked)} />
             <span>{t.listen}</span>
           </label>}
           <button className="start" onClick={start} disabled={working}>
-            {working ? t.connecting : joining ? t.join : t.create} <Arrow />
+            {working ? t.connecting : t.join} <Arrow />
           </button>
           {message && <p className="notice" role="alert">{t.unavailable}</p>}
-          {!joining && <>
-            <small>{t.temporary}</small>
-            <div className="invited"><h2>{t.joinTitle}</h2><p>{t.familyLink}</p></div>
-          </>}
         </div>
         <Example />
       </main>}

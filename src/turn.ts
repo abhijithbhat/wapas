@@ -61,7 +61,8 @@ export type Action =
   | { type: 'room'; room: Room }
   | { type: 'openMessage'; id: string }
   | { type: 'openClarification'; id: string; originalId: string; source: Question | null }
-  | { type: 'resumeClarification' | 'cancelClarification' }
+  | { type: 'resumeClarification' }
+  | { type: 'cancelClarification' }
   | { type: 'cancelMessage' }
   | { type: 'receipt'; messageId: string; text: string; language: Language; replacement: string }
   | { type: 'select'; questionId: string; text: string; interim?: boolean; ideaKey?: Binding }
@@ -70,6 +71,7 @@ export type Action =
   | { type: 'sent'; review: Review }
   | { type: 'pause' }
   | { type: 'reselect'; questionId: string }
+  | { type: 'resumeDraft'; questionId: string }
   | { type: 'locale'; language: Language }
   | { type: 'language'; language: Language | 'auto' }
   | { type: 'profile'; index: number | null; save?: Profile }
@@ -82,6 +84,13 @@ export type Action =
   | { type: 'voice'; voice: string }
   | { type: 'suggestions'; key: Binding; options: readonly string[]; status?: Turn['ideaStatus'] }
   | { type: 'approve' }
+
+export function releasesHold(hold: QuestionRef, state: Turn, action: Action) {
+  return action.type === 'openMessage' ||
+    (action.type === 'profile' && !state.clarification) ||
+    (action.type === 'discard' && action.questionId === hold.questionId) ||
+    ((action.type === 'reselect' || action.type === 'resumeDraft') && action.questionId !== hold.questionId)
+}
 
 function preferredVoice(language: Language, voices: VoiceChoice) {
   return voices.pinned ?? voices.stock[language] ?? languageInfo(language).voices[0].speaker
@@ -348,6 +357,8 @@ export function turn(state: Turn, action: Action): Turn {
   const id = 'questionId' in action ? action.questionId : state.selected
   const draft = id && state.drafts.get(id)
   if (!id || !draft) return state
+  // A guided return to the editor still needs a separate review and send.
+  if (action.type === 'resumeDraft') return { ...next, reading: null, selected: id }
   if (action.type === 'reselect') {
     return state.approval?.questionId === id ? state : approve({ ...next, reading: null, selected: id })
   }

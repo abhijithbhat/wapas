@@ -1,5 +1,45 @@
 # Wapas status
 
+## Stage 09A · The conversation moved on
+
+**Local Practice · ₹0.** The old landing page led to room creation with a static example. Paired rooms already supported private replies tied to questions, interruption, Hold my turn, Correct Me, independent messages and deliberate review. The new landing page lets one visitor try those choices before opening a room. Create room, invitation links and returning sessions still work directly.
+
+### One device, two perspectives
+
+| Interface | Begin | Resume the first question | Start a message |
+| --- | --- | --- | --- |
+| ಕನ್ನಡ · `kn-IN` | Wapas ಅನುಭವಿಸಿ | ಭಾನುವಾರದ ಉತ್ತರ ಮುಗಿಸಿ | ನಿಮ್ಮ ಪ್ರಶ್ನೆ ಕೇಳಿ |
+| മലയാളം · `ml-IN` | Wapas പരീക്ഷിക്കൂ | ഞായറാഴ്ചയുടെ മറുപടി പൂർത്തിയാക്കൂ | സ്വന്തമായി ഒരു ചോദ്യം ചോദിക്കൂ |
+| English · `en-IN` | Experience Wapas | Finish answering Sunday | Ask your own question |
+
+- The illustrated thread follows Appa’s answer back to “ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?” The visitor types or picks an editable answer and chooses when to see Monday. Sending pauses. Sunday keeps its draft, Monday starts blank, and the visitor can switch, hold, cancel or stay silent. The daughter’s preview shows confirmed questions, holds and delivered words only.
+- **Review** shows the target, exact text and language. **Send text** delivers once inside the example. Correct Me links a clarification to the original without replacing it. Appa can ask his own question, including before replying. The second example offers tea in Malayalam and then coffee in English. Leaving, replaying or reloading clears the example.
+- **How Wapas works** explains Saaras, Prism, 105B, Sarvam Translate, Bulbul and the optional consent checks for personal speech. The existing private voice adapter uses the cloning API. No Content Studio integration or configured public demo URL was found. Only the earlier Kannada → English translation has Live evidence. No Live requests, new dependencies, recordings, uploads or deployment in this stage.
+
+### Verification
+
+| Local check on Node 24.22.3 | Observed result |
+| --- | --- |
+| `npm run typecheck`, `npm run lint`, `npm run build`, `npm start`, `git diff --check` | Passed. The built app ran on loopback. None of 12 tested server or provider strings appeared in the client assets. |
+| `npm test` | 209 passed in 13 files, including five new tests for interruption, stale review, isolation, duplicate sends, clarification and cancellation. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` | 111 passed. Includes two independent browser contexts, all nine preference pairs, six Practice translation directions, mixed input, delayed results, disconnects, draft privacy on reconnect, consent and provider failures with local fixtures. |
+| Chrome against the compiled app, `e2e/first-use.pw.ts --workers=1` | 13 passed with a clean exit. An earlier three-worker run reported 13 passes but stalled during shutdown and required an interrupt. |
+| Chrome offline after loading | Completed the example with no further requests. The new browser tests also detected no API calls, room sockets, off-site traffic, microphone access, playback or browser storage entries during the example. |
+| Real Practice room after the example | Two fresh browser contexts paired with empty history. A separate check through the landing page kept Kannada and Malayalam preferences independent through reloads. |
+
+Inspected desktop and phone screenshots before editing and reviewed the new flow in all three languages. Saved 23 synthetic PNGs, including both earlier views, outside Git at `$HOME/Desktop/Wapas-09A-Review/`. Full-page captures include content below the fold. Chrome checked seven views per language at 360 × 800, 390 × 844, 768 × 1024, 1280 × 800, 1440 × 900 and 1920 × 1080. All 126 checks passed for horizontal fit and sampled controls of at least 48 × 48 CSS px. Offline axe-core 4.14.1 reported zero violations in 36 views at 390 × 844.
+
+Refined hover contrast and header wrapping. Separated Review and Send to avoid a second tap sending a message. At 320 px with 200% root text, long labels now stack and the language picker fits. Double-clicking Review delivered nothing in all three languages. Checked keyboard focus, Escape, touch, text composition and reduced motion. The thread draws once and stays still with reduced motion.
+
+### Files and limits
+
+- Entry and artwork in `src/client/` — `main.tsx`, `first-use.tsx`, `first-use-copy.ts`, `first-use.css`, `family-art.tsx`.
+- Walkthrough in `src/client/` — `story.tsx`, `story-copy.ts`, `story.css`, `conversation-thread.tsx`, `example.ts`. It reuses the original-message link in `conversation.tsx` and hold rules used by `session.ts`.
+- Shared logic in `src/turn.ts`, `src/translation.ts` and `src/guard.ts`. The same guard validates both delivery paths. `src/server/guard.ts` retains server-generated IDs and the 20-minute room lifetime.
+- [Unit tests](../tests/example.test.ts), [browser checks](../e2e/first-use.pw.ts) and this status entry. Existing tests were unchanged.
+
+The build remains compatible with the [Stage 09 single-process Practice setup](DEPLOY.md). Remote hosting was not exercised. The example is a fictional, in-memory text exchange. Thirty seconds is an estimate. Enlarged text can require substantial vertical scrolling. Physical phones, native keyboards, native-speaker review, VoiceOver and TalkBack remain unverified. The next manual check is to repeat the interruption and linked clarification in each language on a phone with enlarged text and a screen reader, then open a separate paired Practice room.
+
 ## Stage 09 · HTTPS Practice and production rehearsal
 
 **Local only, ₹0.** The [demo runbook](DEPLOY.md) recommends an email-restricted Cloudflare Quick Tunnel for a supervised private demo. It also describes a conditional public Render Free option and the local fallback. No tunnel, account, cloud resource, DNS change, hosted test, upload or provider request was made. The existing single-process room architecture is unchanged.

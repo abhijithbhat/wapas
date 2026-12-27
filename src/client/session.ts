@@ -5,7 +5,7 @@ import type { Access, ClientEvents, IdeaRequest, PersonalAction, ServerEvents, S
 import type { IdeaResult } from '../ideas.ts'
 import { personalLine, personalText } from '../personal.ts'
 import { at, draftId, sameBinding, targetOf, type QuestionRef, type Review, type Ticket } from '../room.ts'
-import { binding, initialTurn, translationFor, turn, type Action, type Turn } from '../turn.ts'
+import { binding, initialTurn, releasesHold, translationFor, turn, type Action, type Turn } from '../turn.ts'
 import { practiceTranslation, type Purpose } from '../translation.ts'
 import type { Playback } from './playback.ts'
 
@@ -221,10 +221,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     cancelIdeas()
     cancelTranslation()
     const hold = local?.view.holding
-    if (hold && (action.type === 'openMessage' ||
-        (action.type === 'profile' && !local?.state.clarification) ||
-        (action.type === 'discard' && action.questionId === hold.questionId) ||
-        (action.type === 'reselect' && action.questionId !== hold.questionId))) {
+    if (hold && releasesHold(hold, local.state, action)) {
       void changeHold(hold, false)
     }
     if (speaking.current && action.type !== 'approve') {

@@ -78,7 +78,7 @@ for (const [from, to, final] of [
     await expect(family.locator('article').first()).toContainText(first)
     await expect(family.locator('.pair.reply blockquote')).toBeInViewport({ ratio: 1 })
     await expect(family.locator('h1')).not.toHaveText('Waiting for a reply')
-    await expect(family.locator('.pair.reply button')).toHaveAccessibleDescription(first)
+    await expect(button(family, 'Correct question').and(family.locator('.pair.reply button'))).toHaveAccessibleDescription(first)
   } finally {
     await endRoom(page)
     await family.close()

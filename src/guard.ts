@@ -2,7 +2,7 @@ import {
   advance, current, maxReplies, maxText, newRoom, sameBinding, sameTicket,
   type Binding, type HoldChange, type Input, type QuestionRef, type Review, type Room, type Target, type Ticket,
 } from './room.ts'
-import { originalFor, type Reply } from './protocol.ts'
+import { checkable, originalFor, type Interpretation, type Reply, type ResponseChoice, type Understanding } from './protocol.ts'
 
 // A room has at most one in-flight send. Never recreate it from a reconnect payload.
 export class TurnGuard {
@@ -10,11 +10,12 @@ export class TurnGuard {
   #id: () => string
   #expired: () => boolean
   #replies: Reply[] = []
+  #checks: Understanding[] = []
   #version = -1
   #holding: QuestionRef | null = null
   #holdVersion = 0
   #key: Binding | null = null
-  #send: { ticket: Ticket; phase: 'approved' | 'speaking' | 'dispatched' } | null = null
+  #send: { ticket: Ticket; phase: 'approved' | 'speaking' | 'dispatched' | 'granted' } | null = null
 
   constructor(id: () => string, expired: () => boolean) {
     this.#room = newRoom(id())
@@ -58,7 +59,10 @@ export class TurnGuard {
   #advance(next: Room) {
     if (next === this.#room) return
     this.#room = next
-    if (next.closed) this.#replies.length = 0
+    if (next.closed) {
+      this.#replies.length = 0
+      this.#checks.length = 0
+    }
     if (this.#holding && !next.questions.some(q =>
       q.id === this.#holding?.questionId && q.revision === this.#holding.revision)) this.releaseHold()
     // A resumed participant may have reloaded. Old versions cannot cross a generation.
@@ -74,6 +78,36 @@ export class TurnGuard {
   }
 
   get replies(): readonly Reply[] { return this.#replies }
+  get checks(): readonly Understanding[] { return this.#checks }
+
+  understand(event: Interpretation & Pick<Room, 'roomId' | 'generation'>) {
+    const room = this.room
+    const { originalId, text, language } = event
+    if (!room.input || this.#replies.length >= maxReplies || event.roomId !== room.roomId || event.generation !== room.generation ||
+        !text.trim() || text.length > maxText || !checkable(room, this.#replies, originalId) ||
+        this.#checks.some(c => c.originalId === originalId)) return false
+    this.#checks.push({ id: this.#id(), originalId, text, language, moment: false, confirmed: false })
+    // Finish the existing family input without creating another pending question.
+    this.change({ type: 'inputCancelled', roomId: room.roomId, generation: room.generation })
+    return true
+  }
+
+  pendingCheck(id: string) {
+    const check = this.#checks.find(item => item.id === id)
+    return check && !check.confirmed && checkable(this.room, this.#replies, check.originalId) ? check : null
+  }
+
+  respond(event: ResponseChoice) {
+    const room = this.room
+    const check = this.pendingCheck(event.checkId)
+    const ticket = this.#send?.ticket
+    if (!check || room.input || event.roomId !== room.roomId || event.generation !== room.generation ||
+        check.moment !== event.afterMoment || (check.moment && event.action === 'moment') ||
+        (ticket?.kind === 'clarification' && ticket.originalId === check.originalId)) return false
+    this.#checks[this.#checks.indexOf(check)] = event.action === 'confirm'
+      ? { ...check, confirmed: true } : { ...check, moment: true }
+    return true
+  }
 
   // The two seats are fixed until close. Only this room's participant can
   // deliver to its one family seat. Never trust a client-supplied quote or role.
@@ -81,6 +115,8 @@ export class TurnGuard {
     if (this.room.closed || this.#replies.length >= maxReplies) return false
     if (target.kind) {
       if (target.kind === 'clarification' && !originalFor(this.#replies, target.originalId)) return false
+      if (target.kind === 'clarification' && target.checkId !== undefined &&
+          this.pendingCheck(target.checkId)?.originalId !== target.originalId) return false
       return !this.#replies.some(r => r.kind !== 'reply' && r.messageId === target.messageId)
     }
     return !this.#replies.some(r => r.kind === 'reply' && !r.interim &&
@@ -90,9 +126,11 @@ export class TurnGuard {
   // Called only when text is accepted or the family confirms playback started.
   delivered(ticket: Ticket, interim: boolean) {
     const { sendId, text, language, voice } = ticket
+    if (this.#send?.ticket.sendId === sendId) this.#send = null
     const item = { sendId, text, language, ...(voice !== 'text' && { voice }) }
     if (ticket.kind === 'clarification') {
-      this.#replies.push({ ...item, kind: ticket.kind, messageId: ticket.messageId, originalId: ticket.originalId })
+      this.#replies.push({ ...item, kind: ticket.kind, messageId: ticket.messageId, originalId: ticket.originalId,
+        ...(ticket.checkId && { checkId: ticket.checkId }) })
       return
     }
     this.releaseHold()
@@ -157,7 +195,9 @@ export class TurnGuard {
     const send = this.#send
     if (send?.phase !== 'dispatched' || !sameTicket(send.ticket, ticket) ||
         !current(this.room, ticket)) return false
-    this.#send = null
+    // Block conflicting confirmations until the listener reports playback
+    // started, or the existing cancellation/expiry path withdraws the clip.
+    send.phase = 'granted'
     this.#key = null
     return true
   }

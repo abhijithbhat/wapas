@@ -295,7 +295,9 @@ test('only the new words play once, either device can stop, and new input interr
     } finally { await context.close(); await server.close() }
   })
 
-test('revoking personal speech withdraws a waiting clarification and preserves explicit text delivery',
+for (const requested of [false, true]) test(
+  'revoking personal speech withdraws a waiting clarification and preserves explicit text delivery · ' +
+  (requested ? 'listener check' : 'Correct Me'),
   async ({ page, browser }) => {
     const context = await browser.newContext(phone)
     const family = await context.newPage()
@@ -309,7 +311,13 @@ test('revoking personal speech withdraws a waiting clarification and preserves e
     }, true, () => file)
     try {
       await standalone(page, family)
-      await button(page, en.correctMe).click()
+      if (requested) {
+        await button(family, 'Check my understanding').click()
+        await family.locator('#question').fill('The red scarf?')
+        await button(family, en.review).click()
+        await button(family, 'Send my understanding').click()
+        await button(page, 'Let me clarify').click()
+      } else await button(page, en.correctMe).click()
       const words = 'I meant my green scarf.'
       await box(page, en.clarify).fill(words)
       await page.getByRole('checkbox').check()
@@ -323,7 +331,9 @@ test('revoking personal speech withdraws a waiting clarification and preserves e
       await expect(box(page, en.clarify)).toHaveValue(words)
       await expect(button(page, en.speak)).toBeDisabled()
       expect(file.every(byte => byte === 0)).toBe(true)
+      if (requested) await expect(family.locator('.check-record')).toContainText('No confirmation yet')
       await button(page, en.send).click()
+      if (requested) await expect(family.locator('.check-record')).toContainText('Clarified')
       await expect(family.locator('.pair.clarification blockquote')).toHaveText(words)
       await expect(family.locator('.pair.clarification .voice')).toHaveCount(0)
       expect(calls).toBe(2)

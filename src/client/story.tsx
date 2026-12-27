@@ -11,9 +11,10 @@ import type { Entry } from './first-use.tsx'
 import { firstUse } from './first-use-copy.ts'
 import { newMessageId } from './session.ts'
 import { storyCopy } from './story-copy.ts'
+import { understandingCopy } from './understanding-copy.ts'
 import './story.css'
 
-type Scene = 'begin' | 'choice' | 'reply' | 'sent' | 'clarify' | 'message' | 'silent' | 'end'
+type Scene = 'begin' | 'choice' | 'reply' | 'sent' | 'interpret' | 'check' | 'clarify' | 'message' | 'silent' | 'end'
 type Act = (action: Parameters<Example['act']>[0]) => void
 
 function Lock() {
@@ -91,6 +92,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
   const t = copy[locale]
   const s = storyCopy[locale]
   const u = firstUse[locale]
+  const c = understandingCopy[locale]
   const first = family.questions[0]!
   const second = family.questions[1]
   const active = family.questions.find(q => q.id === state.selected)
@@ -101,11 +103,11 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
   const draft = state.selected && state.drafts.get(state.selected)
   const ready = draft && draft.text.trim() && !composing
   const reviewing = reviewed === state && state.locale === locale
-  const shared = peek || scene === 'sent' || scene === 'end' || scene === 'silent'
+  const shared = peek || scene === 'interpret' || scene === 'sent' || scene === 'end' || scene === 'silent'
   const language = draft ? draft.language : locale
   const samples = storyCopy[language]
   const originalFirst = reply?.source.id === first.id
-  const clarify = tea ? (originalFirst ? samples.clarifyTea : samples.clarifyCoffee)
+  const clarify = family.check ? understandingCopy[language].fix : tea ? (originalFirst ? samples.clarifyTea : samples.clarifyCoffee)
     : (originalFirst ? samples.clarifyFirst : samples.clarifySecond)
 
   useLayoutEffect(() => {
@@ -147,7 +149,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
     if (scene === 'clarify') example.act({ type: 'cancelClarification' })
     else if (scene === 'message') example.act({ type: 'cancelMessage' })
     else example.act({ type: 'pause' })
-    go(scene === 'reply' ? 'choice' : scene === 'clarify' ? 'sent' : previous)
+    go(scene === 'reply' ? 'choice' : scene === 'clarify' ? family.check ? 'check' : 'sent' : previous)
   }
   function initiate() {
     setPrevious(scene)
@@ -160,7 +162,9 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
     reply: [active && s[active.topic], active === second && draft && !draft.text ? s.blank : s.editHint],
     silent: [s.silent, s.silentHint],
     clarify: [s.fix, t.clarifyHint],
-    sent: [clarified ? s.fixed : s.received, clarified ? s.connected : s.pending],
+    interpret: [c.daughter, c.preview],
+    check: clarified ? [s.fixed, c.resultHint] : [c.incoming, c.insist],
+    sent: clarified && family.check ? [c.result, c.resultHint] : [clarified ? s.fixed : s.received, clarified ? s.connected : s.pending],
     message: [s.independent, s.initiate],
     end: [s.end, asked ? s.onItsOwn : s.initiate],
   }
@@ -199,14 +203,19 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
       : <ConversationThread view={family} locale={locale} family={false} separate={scene === 'message'}
           question={scene === 'choice' ? first : active} peek={() => {
             compose(false)
-            setPeek(true)
+            if (scene === 'check' && clarified) go('sent')
+            else setPeek(true)
           }}>
-          {scene === 'choice' ? <Draft state={state} question={first}/>
+          {scene === 'check' ? null : scene === 'choice' ? <Draft state={state} question={first}/>
             : reviewing ? <ExactWords state={state} question={active}/>
             : <Editor state={state} question={active} act={act} composing={composing} compose={compose}
                 interrupt={scene === 'begin' ? interrupt : undefined}
                 suggestion={scene === 'message' ? interview[language] : scene === 'clarify' ? clarify : yes[language]}/>}
         </ConversationThread>}
+    {scene === 'interpret' && <div className="check-meaning" id="example-meaning">
+      <small>{t.practice} · {c.label} · <span lang={locale}>{languageInfo(locale).label}</span></small>
+      <p lang={locale}>{c.misheard}</p>
+    </div>}
     <div className="story-controls" key={peek ? 'peek' : reviewing ? 'review' : scene}
       onClickCapture={event => {
         // A double click can land on a different action after a scene change.
@@ -238,7 +247,21 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
       </> : scene === 'silent' ? <>
         <button onClick={() => go(previous)}>{s.resume}</button>
         {done}
+      </> : scene === 'interpret' && reply ? <>
+        <button aria-describedby="example-meaning" onClick={() => {
+          if (example.interpret(reply.sendId, locale, c.misheard)) go('check')
+        }}>{c.send}<Arrow/></button>
+        <button className="text-link" onClick={() => go('sent')}>{t.cancel}</button>
+      </> : scene === 'check' && reply ? <>
+        {!clarified && <button onClick={() => {
+          example.clarify(newMessageId(), reply.sendId)
+          go('clarify')
+        }}>{c.clarify}<Arrow/></button>}
+        {done}
       </> : scene === 'sent' && reply ? <>
+        {!tea && originalFirst && !clarified && !family.check && reply.text === yes[reply.language] &&
+          <button className="outline" onClick={() => go('interpret')}>{c.more}<Arrow/></button>}
+        {clarified && family.check && <button className="outline" onClick={() => go('check')}>{s.return}</button>}
         {ask}
         {!clarified && <button className="outline" aria-describedby={'sent-' + reply.sendId} onClick={() => {
           example.clarify(newMessageId(), reply.sendId)

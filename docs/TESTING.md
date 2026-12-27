@@ -1,3 +1,55 @@
+# Stage 10A · Did I understand you correctly?
+
+**Local automated evidence.** The earlier visitor report is recorded under Stage 10 below. There was no new interview, physical-device trial or assessment of how well people understood one another. Browser runs used separate sessions with real room sockets, fictional text and local provider substitutes. No real Sarvam request, personal recording or public change.
+
+## Workflow and interaction count
+
+Count one deliberate button activation by touch, click or keyboard. Exclude typing, scrolling, setup and changing preferences. The one-device example is labelled Practice, uses a fixed daughter question and offers editable speaker wording. No prompt is added to routine sending.
+
+| Path | Stage 10 | Stage 10A |
+| --- | --- | --- |
+| Home to the Sunday answer on the daughter's screen | 4 | 4 in each language. Try replying as Appa → Yes → Review Sunday reply → Send text |
+| Optional guided misunderstanding after that answer | Absent | 6 more. Open the Monday example → send the displayed interpretation → Let me clarify → select sample wording → Review → Send text. Back to Appa adds one optional perspective switch. |
+| Family checks an eligible room message | Absent | 3 plus typing. Check my understanding → Review → Send my understanding |
+| Speaker handles a room check | Absent | 1 to confirm or ask for time, 2 plus typing to clarify by text. Dismiss is local. Silence takes no action. Translation and speech have their own controls. |
+
+## Regression evidence
+
+Before implementation the socket test timed out waiting for a rejection and the Sunday browser test could not find the listener action. A later guard test reproduced confirmation between Play permission and actual playback. It passed after retaining the in-flight ticket until playback, cancellation or expiry. The shared browser suite initially exhausted room slots. New Practice tests explicitly end rooms instead of leaving disconnected seats reserved. The existing 32-room limit remains in force.
+
+| Condition | Expected and observed after the changes |
+| --- | --- |
+| Sunday reply, mistaken Monday check, unrelated tea question | Listener draft stayed private through review. Both screens retained the original question, answer, interpretation and separate correction. Give me a moment remained visible. The held tea turn survived and the speaker resumed the private tea draft. |
+| Independent negative message about a 5:30 pickup | Editing the interpretation returned focus to the field. Dismissal left it pending through another question. Reopening and explicitly confirming affected only the selected delivery. |
+| Interruption, revised source and multiple checks | New input paused the request. An unrelated question left it available again. Revising the source closed it without changing the history. Only one card expanded at a time. Switching cards kept the other interpretation pending. |
+| Duplicate, stale, cross-room or wrong-role events | The server rejected replayed sends, stale generation or moment state, mismatched originals, interim targets and unauthorised actions. A second socket in another room could not confirm. Expiry cleared checks and originals. |
+| Lost connection | A submitted check survived reconnection without automatic agreement. A private listener edit survived an offline/online cycle in the same tab and required resume, review and send again. The existing disconnect rule releases a hold. Reload is not private draft storage. |
+| Synthetic microphone, translation and speech fixtures | Edited transcript stayed private through review. A late translation could not overwrite an edit. Consent withdrawal cleared the private reading. Changing language or editing outgoing words required fresh approval. A queued stock clip left the check pending until playback started. Personal voice revocation withdrew the queued clip and allowed an explicit text correction. |
+| 05A and 07A | Existing independent message, Hold My Turn, interrupted draft and Correct Me cases passed alongside the new linked flow. A clarification leaves the original intact. No playback or delivery receipt counts as confirmation. |
+
+The [room checks](../e2e/understanding.pw.ts), [microphone cases](../e2e/question.pw.ts), [Correct Me cases](../e2e/correct-me.pw.ts), [socket checks](../tests/practice.test.ts) and [binding checks](../tests/correct-me.test.ts) use fixtures only. See [status](STATUS.md) for the commands and final totals.
+
+## Language and layout
+
+Each speaker interface was paired with all three listener interfaces at 320 × 820 with root text at 200%. The same-language case kept the original. Six directed readings used authored Practice examples. The optional walkthrough also completed by keyboard in every language.
+
+| Interface | Listener example | Speaker choices |
+| --- | --- | --- |
+| ಕನ್ನಡ | ಹಾಗಾದರೆ ನಾನು ಸೋಮವಾರ ಬರಬೇಕೇ? | ಅದು ಸರಿ · ನಾನು ಸ್ಪಷ್ಟಪಡಿಸುತ್ತೇನೆ · ನನಗೆ ಸ್ವಲ್ಪ ಸಮಯ ಕೊಡಿ |
+| മലയാളം | അപ്പോൾ ഞാൻ തിങ്കളാഴ്ച വരണോ? | അതെ, ശരിയാണ് · ഞാൻ വിശദീകരിക്കാം · കുറച്ച് സമയം തരൂ |
+| English | So I should come on Monday? | That’s right · Let me clarify · Give me a moment |
+
+At 390 × 844 the English review and three speaker actions fit without scrolling. Opening a translation or reviewing a full clarification can require vertical scrolling. At 1366 × 880 the speaker sees the source and interpretation side by side. Automated checks found no horizontal page overflow or undersized tested controls (48 CSS pixels minimum) on the enlarged check path. Axe 4.14.1 reported zero violations for the selected WCAG A/AA tags across 17 Chrome screen states. These checks do not assess actual screen-reader comprehension, native phrasing or physical reach. Eleven synthetic screenshots are outside the repository in `$HOME/Desktop/Wapas-10A-Review/`.
+
+## Two-device Practice check
+
+1. Use a trusted private Wi-Fi network, fictitious plans and typed text only. From a local shell without hosting or provider configuration run `npm run build`, then `HOST=0.0.0.0 PORT=3000 npm start`. Open `http://<computer-LAN-IP>:3000` using the computer’s Wi-Fi IPv4 address. Use **Create room**. On a second device scan the QR and select **Join as family**. Verify Practice on both. Keep this plain HTTP test off the public internet.
+2. Family asks about Sunday. Speaker sends “Yes, after lunch.” Family opens **Check my understanding**, types “You mean Monday after lunch?” and presses **Review**. Verify the speaker cannot see those words yet. Family presses **Send my understanding**.
+3. Speaker tries **Give me a moment**, then **Let me clarify**, types a correction and checks the exact words before **Send text**. Confirm both screens retain all four items. Ask the listener which day is settled and which is open, without supplying the answer. Record only whether they could tell, what was unclear and their interface languages. They may decline or stay silent.
+4. Repeat with a new independent message about a cancelled pickup. Dismiss the check and confirm no agreement appears. Reopen from history and choose **That’s right** only for an accurate interpretation. End the room and stop the server.
+
+The [separate owner-only procedure](UNDERSTANDING-LIVE.md) is for a future real-service check. Keep it off the LAN.
+
 # Stage 10 · Can the listener tell which day?
 
 ## Checkpoint 3 · Reported feedback

@@ -22,12 +22,26 @@ export type SpeakRequest = Review & { interim: boolean; preview?: boolean | unde
 export type Reply = Pick<Review, 'language' | 'text'> & { sendId: string; voice?: string } & (
   | { kind: 'reply'; source: Question; interim: boolean }
   | { kind: 'message'; messageId: string }
-  | { kind: 'clarification'; messageId: string; originalId: string }
+  | { kind: 'clarification'; messageId: string; originalId: string; checkId?: string }
 )
 export type Original = Exclude<Reply, { kind: 'clarification' }>
 
 export function originalFor(history: readonly Reply[], id: string) {
   return history.find((r): r is Original => r.kind !== 'clarification' && r.sendId === id)
+}
+
+type Stamp = Pick<Room, 'roomId' | 'generation'>
+export type Interpretation = { originalId: string; text: string; language: Language }
+export type Understanding = Readonly<Interpretation & { id: string; moment: boolean; confirmed: boolean }>
+export type ResponseChoice = Stamp & { checkId: string; action: 'confirm' | 'moment'; afterMoment: boolean }
+
+// One optional check per original delivery. A revised question or a newer
+// clarification retires the old prompt without changing what either person said.
+export function checkable(room: Room, replies: readonly Reply[], originalId: string) {
+  const item = originalFor(replies, originalId)
+  return !!item && !room.closed && (item.kind === 'message' || (!item.interim &&
+    room.questions.some(q => q.id === item.source.id && q.revision === item.source.revision))) &&
+    !replies.some(r => r.kind === 'clarification' && r.originalId === originalId)
 }
 
 export type Snapshot = {
@@ -37,6 +51,7 @@ export type Snapshot = {
   joined: boolean
   invite: Invite | null
   replies: readonly Reply[]
+  checks: readonly Understanding[]
   holding: QuestionRef | null
   holdVersion: number
   live: boolean
@@ -56,6 +71,7 @@ export type TranslationPermission = { grant: string; allowed: boolean }
 export type TranslationRequest = Pick<Room, 'roomId' | 'generation'> & {
   grant: string; attempt: number; target: Language
 } & (
+  | { purpose: 'interpretation'; checkId: string }
   | (Exclude<Target, { kind: 'message' }> & { purpose: 'reading' })
   | (Target & { purpose: 'spoken'; source: Language; input: string })
 )
@@ -64,6 +80,8 @@ export type IdeaRequest = QuestionRef & Pick<Room, 'roomId' | 'generation'> & {
 }
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
+  understand: (event: Stamp & Interpretation, reply: Ack) => void
+  respond: (event: ResponseChoice, reply: Ack) => void
   allowTranslation: (permission: TranslationPermission, reply: Ack) => void
   translate: (request: TranslationRequest, reply: (text: string | null) => void) => void
   cancelTranslation: (request: Pick<TranslationRequest, 'grant' | 'attempt'>) => void

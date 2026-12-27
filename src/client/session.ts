@@ -159,6 +159,27 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     }
   }
 
+  // A private reader has no draft target. Share the grant, attempt counter
+  // and single cancellable slot with the existing translation editor.
+  async function readCheck(checkId: string, target: Language, signal: AbortSignal) {
+    const peer = socket.current
+    const view = local?.view
+    if (!peer?.connected || !online || !view?.paired || view.role !== 'participant' ||
+        !view.live || !view.translation?.allowed || view.room.input || view.playing ||
+        pending.current || speaking.current || translating.current || signal.aborted) return null
+    const job = { ...at(view.room), grant: view.translation.grant, attempt: ++attempt.current, target }
+    translating.current = job
+    const cancel = () => { if (translating.current === job) cancelTranslation() }
+    signal.addEventListener('abort', cancel)
+    const text = await peer.timeout(7000).volatile.emitWithAck('translate',
+      { ...job, purpose: 'interpretation', checkId }).catch(() => null)
+    signal.removeEventListener('abort', cancel)
+    if (translating.current !== job) return null
+    if (!text) cancelTranslation()
+    translating.current = null
+    return text
+  }
+
   async function translate(purpose: Purpose) {
     const peer = socket.current
     if (!local || !peer?.connected || !online || !local.view.paired || local.view.role !== 'participant' ||
@@ -408,10 +429,11 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   }
 
   return { local, online, failed, busy, stopPlayback, act, request, speak, speech, changePersonal, waiting,
-    changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation, retry: () => {
+    changeHold, holdBusy, getIdeas, allowIdeas, translate, readCheck, allowTranslation, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }
 }
+export type ReadCheck = ReturnType<typeof useRoom>['readCheck']
 export type Request = ReturnType<typeof useRoom>['request']
 export type ChangePersonal = ReturnType<typeof useRoom>['changePersonal']
 export type SpeechState = ReturnType<typeof useRoom>['speech']

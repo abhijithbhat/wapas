@@ -1,0 +1,33 @@
+.outgoing #recipient { display: block; margin-bottom: .25rem; }
+.check-quote, .check-meaning, .check-record {
+  padding: .8rem 1rem;
+  border-radius: .85rem;
+  overflow-wrap: anywhere;
+  background: #edf5ef;
+}
+.check-quote p, .check-meaning p, .check-record p { white-space: pre-wrap; color: #103a31; }
+.check-quote p + small { display: block; margin-top: .5rem; }
+.check-quote p:last-child, .check-meaning p, .check-record > p { font-weight: 620; }
+.check-meaning, .check-record {
+  margin-top: .7rem;
+  background: #fbedd7;
+  border-inline-start: .22rem solid #b3482d;
+  color: #67361f;
+}
+.check-meaning small, .check-record small { color: #743d23; }
+.check-record [role=status] { margin-top: .35rem; font-size: .96rem; }
+.check-request.stack, .check-reader .stack { gap: .65rem; }
+.check-request .choices button { flex: 1 1 9rem; }
+.check-request h2 { font-size: 1.28rem; }
+.check-reader summary { padding-block: .67rem; color: var(--green); cursor: pointer; font-weight: 620; }
+.check-reader textarea { min-height: 5rem; }
+button.check-start, .check-record button { color: var(--green); text-decoration: underline; text-underline-offset: .2em; }
+.check-start { font-weight: 600; }
+.check-record button { padding-inline: 0; }
+.check-request:focus-visible { outline: 3px solid #a43920; outline-offset: 3px; }
+@media (min-width: 58em) {
+  .check-context { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .check-context .check-meaning { margin-top: 0; }
+  .check-request .choices { max-width: 32rem; }
+  .check-request > .quiet { justify-self: start; }
+}

@@ -447,3 +447,31 @@ test('keyboard hold stops active playback before mic access and disabling Live d
     expect(server.operator('status')).toContain('1/5 attempts')
   } finally { await context.close(); await server.close() }
 })
+
+test('the listener can correct a private microphone interpretation before review and send', async ({ page, browser }) => {
+  const family = await browser.newPage()
+  await microphone(family)
+  let calls = 0
+  const server = await pair(page, family, async () => {
+    calls++
+    return Response.json({ transcript: 'So come Tuesday?' })
+  }, false, 'listen')
+  try {
+    await ask(family, 'Sunday?')
+    await text(page).fill('Yes.')
+    await button(page, 'Send text').click()
+    await button(family, 'Check my understanding').click()
+    await openMic(family)
+    await record(family)
+    expect(calls).toBe(0)
+    await button(family, en.transcribe).click()
+    await expect(text(family)).toHaveValue('So come Tuesday?')
+    await text(family).fill('So come Sunday?')
+    await button(family, 'Review').click()
+    await expect(page.locator('.check-request')).toHaveCount(0)
+    await button(family, 'Send my understanding').click()
+    await expect(page.locator('.check-request')).toContainText('So come Sunday?')
+    await expect(page.locator('main')).not.toContainText('Tuesday')
+    expect(calls).toBe(1)
+  } finally { await family.close(); await server.close() }
+})

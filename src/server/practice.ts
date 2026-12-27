@@ -25,14 +25,18 @@ const input = z.discriminatedUnion('type', [
   z.strictObject({ ...stamp, type: z.literal('corrected'), id: z.uuid(), revision, text, language }),
 ])
 const question = { questionId: z.uuid(), revision }
+const interpretation = z.strictObject({ ...stamp, originalId: z.uuid(), text, language })
+const responseChoice = z.strictObject({ ...stamp, checkId: z.uuid(), afterMoment: z.boolean(),
+  action: z.enum(['confirm', 'moment']) })
 const permission = z.strictObject({ grant: z.uuid(), allowed: z.boolean() })
 const ideaAttempt = z.strictObject({ grant: z.uuid(), attempt: z.int().positive() })
 const ideaRequest = ideaAttempt.extend({ ...stamp, ...question, language })
 const translation = ideaAttempt.extend({ ...stamp, target: language })
 const outgoing = translation.extend({ purpose: z.literal('spoken'), source: language, input: text })
 const independent = { kind: z.literal('message'), messageId: z.string().regex(messageIdPattern) }
-const clarification = { ...independent, kind: z.literal('clarification'), originalId: z.uuid() }
+const clarification = { ...independent, kind: z.literal('clarification'), originalId: z.uuid(), checkId: z.uuid().optional() }
 const translationRequest = z.union([
+  translation.extend({ purpose: z.literal('interpretation'), checkId: z.uuid() }),
   translation.extend({ ...question, purpose: z.literal('reading') }),
   translation.extend({ ...clarification, purpose: z.literal('reading') }),
   outgoing.extend(question),
@@ -85,7 +89,7 @@ function publish(c: Conversation) {
   const owner = c.speech?.personal
   const shared = {
     room, paired: !!(c.participant.socket && c.family?.socket), joined: !!c.family, replies: c.guard.replies,
-    holding: c.guard.holding, holdVersion: c.guard.holdVersion,
+    holding: c.guard.holding, holdVersion: c.guard.holdVersion, checks: c.guard.checks,
     ...(c.ideas && { ideas: c.ideas.permission }),
     ...(c.translation && { translation: c.translation.permission }),
     live: !!c.speech?.live, playing: !!c.speech?.playing,
@@ -317,6 +321,23 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       guard.change({ type: 'interrupted' })
       update(c)
     })
+    socket.on('understand', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const parsed = interpretation.safeParse(raw)
+      if (role !== 'family' || !c.participant.socket?.connected || !parsed.success ||
+          !guard.understand(parsed.data)) return ack(false)
+      c.speech?.cancel()
+      ack(true)
+      update(c)
+    })
+    socket.on('respond', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const parsed = responseChoice.safeParse(raw)
+      if (role !== 'participant' || !c.family?.socket?.connected || !parsed.success ||
+          !guard.respond(parsed.data)) return ack(false)
+      ack(true)
+      publish(c)
+    })
     socket.on('input', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const event = input.safeParse(raw)
@@ -356,26 +377,29 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const lease = c.translation
       const room = guard.room
       if (!gateway || !lease || lease.job || !c.speech?.live || c.speech.playing || !parsed.success ||
-          room.closed || room.input || !canAnswer(parsed.data)) return ack(null)
+          room.closed || room.input || role !== 'participant' || !c.family?.socket?.connected) return ack(null)
       const event = parsed.data
+      if (event.purpose !== 'interpretation' && !canAnswer(event)) return ack(null)
       if (room.roomId !== event.roomId || room.generation !== event.generation ||
           event.grant !== lease.permission.grant || event.attempt <= lease.last) return ack(null)
       // Read the confirmed question as delivered, even if the family later corrected it.
       const original = 'kind' in event && event.kind === 'clarification' && originalFor(guard.replies, event.originalId)
       const q = original && original.kind === 'reply' ? original.source
         : 'questionId' in event && room.questions.find(q => q.id === event.questionId && q.revision === event.revision)
-      if (!q && !('kind' in event)) return ack(null)
-      // Only confirmed questions with explicit family permission can be read.
+      if (!q && !('kind' in event) && event.purpose !== 'interpretation') return ack(null)
+      const source = event.purpose === 'interpretation' ? guard.pendingCheck(event.checkId) : q
+      // Only sent family words with explicit translation permission can be read.
       // For a participant's own draft the request itself is the opt-in.
-      const words = event.purpose === 'reading'
-        ? q && lease.permission.allowed && { input: q.text, source: q.language }
+      const words = event.purpose !== 'spoken'
+        ? source && lease.permission.allowed && { input: source.text, source: source.language }
         : { input: event.input, source: event.source }
       if (!words || words.source === event.target) return ack(null)
       const job = new AbortController()
       lease.job = job
       lease.last = event.attempt
       const result = await gateway.translate(room.roomId, { ...words, target: event.target }, job.signal)
-      const valid = active() && c.translation === lease && lease.job === job && guard.room === room && c.speech?.live
+      const valid = active() && c.translation === lease && lease.job === job && guard.room === room && c.speech?.live &&
+        (event.purpose !== 'interpretation' || !!guard.pendingCheck(event.checkId))
       if (lease.job === job) lease.job = null
       // This acknowledgement is private. Never put the words or a job in a snapshot.
       ack(valid ? result : null)

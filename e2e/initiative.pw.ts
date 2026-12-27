@@ -85,7 +85,7 @@ for (const [first, second, draft, answer, message, language] of [
       const separate = family.locator('article.pair.message')
       await expect(separate.locator('h3')).toHaveText(en.newMessage)
       await expect(separate.locator('blockquote')).toHaveText(message)
-      await expect(separate.getByRole('button')).toHaveCount(0)
+      await expect(separate.getByRole('button')).toHaveText(['Check my understanding'])
       await expect(card(family, second).getByRole('button', { name: en.correct })).toBeEnabled()
       await expect(card(page, second).getByRole('button', { name: en.answer })).toBeEnabled()
       await expect(family.locator('.pair.reply')).toHaveCount(1)

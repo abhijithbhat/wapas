@@ -22,6 +22,7 @@ type VoiceChoice = Readonly<{ stock: SpeakerPreferences; pinned: string | null }
 type Clarification = {
   id: string
   originalId: string
+  checkId?: string
   submitted?: Draft
   source: Question | null
   returnTo: string | null
@@ -60,7 +61,7 @@ export type Turn = Readonly<{
 export type Action =
   | { type: 'room'; room: Room }
   | { type: 'openMessage'; id: string }
-  | { type: 'openClarification'; id: string; originalId: string; source: Question | null }
+  | { type: 'openClarification'; id: string; originalId: string; source: Question | null; checkId?: string }
   | { type: 'resumeClarification' }
   | { type: 'cancelClarification' }
   | { type: 'cancelMessage' }
@@ -128,7 +129,8 @@ export function binding(state: Turn): Binding | null {
   if (room.closed || room.input || !draft || !selected) return null
   const key = { ...at(room), draftVersion, language: draft.spoken ?? draft.language, voice: draft.voice }
   if (selected === state.clarification?.id) {
-    return { ...key, kind: 'clarification', messageId: selected, originalId: state.clarification.originalId }
+    return { ...key, kind: 'clarification', messageId: selected, originalId: state.clarification.originalId,
+      ...(state.clarification.checkId && { checkId: state.clarification.checkId }) }
   }
   if (selected === state.message?.id) return { ...key, kind: 'message', messageId: selected }
   return question ? { ...key, questionId: question.id, revision: question.revision } : null
@@ -211,7 +213,7 @@ function interrupted(value: Clarification | null) {
 
 // Park only participant edits. A generated preview, pending job or approval
 // cannot become current again when the participant returns to the old editor.
-function clarify(state: Turn, target: Pick<Clarification, 'id' | 'originalId' | 'source'>): Turn {
+function clarify(state: Turn, target: Pick<Clarification, 'id' | 'originalId' | 'source' | 'checkId'>): Turn {
   const drafts = new Map(state.drafts)
   if (!drafts.has(target.id)) drafts.set(target.id, blank(state.locale, state.voices))
   const clarification = { ...target, returnTo: state.selected,
@@ -294,7 +296,8 @@ export function turn(state: Turn, action: Action): Turn {
   if (action.type === 'openClarification') {
     const { id, originalId, source } = action
     if (state.room.input || state.clarification || !originalId || !messageIdPattern.test(id) || state.drafts.has(id)) return state
-    return clarify({ ...next, preview: state.preview }, { id, originalId, source })
+    return clarify({ ...next, preview: state.preview }, { id, originalId, source,
+      ...(action.checkId && { checkId: action.checkId }) })
   }
   if (action.type === 'resumeClarification') {
     if (state.room.input || !state.clarification || editingClarification) return state

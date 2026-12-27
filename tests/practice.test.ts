@@ -989,3 +989,52 @@ test('a corrected source invalidates synthesis and stale sends but its original 
   expect(clip).not.toHaveBeenCalled()
   expect(provider).toHaveBeenCalledTimes(1)
 })
+
+test('only the original speaker can confirm a reviewed interpretation in the current room', async ctx => {
+  const { participant, family, room, review, connect, member, advance } = await paired(ctx, async () => success())
+  const delivery = snapshot(family)
+  const text = { ...at(room), questionId: review.questionId, revision: 1, draftVersion: 1,
+    language: review.language, text: review.text }
+  expect(await participant.emitWithAck('send', text)).toBe(true)
+  const originalId = (await delivery).replies[0]!.sendId
+  const started = snapshot(family)
+  await family.emitWithAck('input', { ...at(room), type: 'inputStarted' })
+  const input = (await started).room
+  const ask = { ...at(input), originalId, language: 'en-IN', text: 'You mean Monday after lunch?' } as const
+  expect(await participant.timeout(700).emitWithAck('understand', ask).catch(() => null)).toBe(false)
+  expect(await family.emitWithAck('understand', { ...ask, originalId: room.roomId })).toBe(false)
+  const sent = snapshot(family)
+  expect(await family.emitWithAck('understand', ask)).toBe(true)
+  const view = await sent
+  expect(view.checks).toHaveLength(1)
+  expect(view.checks[0]).toMatchObject({ originalId, text: ask.text, confirmed: false, moment: false })
+  expect(await family.emitWithAck('understand', ask)).toBe(false)
+  const answer = { ...at(view.room), checkId: view.checks[0]!.id, action: 'confirm', afterMoment: false } as const
+  expect(await family.emitWithAck('respond', answer)).toBe(false)
+  expect(await participant.emitWithAck('respond', { ...answer, checkId: originalId })).toBe(false)
+  const other = await paired(ctx, async () => success())
+  expect(await other.participant.emitWithAck('respond', { ...answer, ...at(other.room) })).toBe(false)
+  const moment = snapshot(family)
+  expect(await participant.emitWithAck('respond', { ...answer, action: 'moment' })).toBe(true)
+  expect((await moment).checks[0]).toMatchObject({ moment: true, confirmed: false })
+  expect(await participant.emitWithAck('respond', answer)).toBe(false)
+  const away = new Promise<void>(resolve => participant.on('snapshot', view => {
+    if (!view.paired) resolve()
+  }))
+  family.disconnect()
+  await away
+  const resumed = connect(member.session)
+  const again = await snapshot(resumed)
+  expect(again.checks[0]).toMatchObject({ id: answer.checkId, confirmed: false, moment: true })
+  const stale = { ...answer, afterMoment: true }
+  expect(await participant.emitWithAck('respond', stale)).toBe(false)
+  const now = { ...stale, ...at(again.room) }
+  const final = snapshot(resumed)
+  expect(await participant.emitWithAck('respond', now)).toBe(true)
+  expect((await final).checks[0]?.confirmed).toBe(true)
+  expect(await participant.emitWithAck('respond', now)).toBe(false)
+  const expired = ended(participant)
+  advance(roomLifetime)
+  participant.emit('respond', now, () => {})
+  expect(await expired).toBe('expired')
+})

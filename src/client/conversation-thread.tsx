@@ -6,6 +6,7 @@ import { OriginalLink } from './conversation.tsx'
 import { copy } from './copy.ts'
 import type { ExampleQuestion, FamilyView } from './example.ts'
 import { Portrait } from './family-art.tsx'
+import { Meaning } from './understanding.tsx'
 import { storyCopy } from './story-copy.ts'
 
 function Incoming({ question, locale, pending, held }: {
@@ -65,6 +66,7 @@ export function ConversationThread(props: ThreadProps) {
         {delivered || (!props.family && props.children)}
       </div>
     </>}
+    {props.view.check && <Meaning check={props.view.check} locale={locale} family={family}/>}
     {replies.filter(r => r.kind === 'clarification').map(item =>
       <Received key={item.sendId} item={item} view={props.view} locale={locale}/>)}
   </>

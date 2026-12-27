@@ -18,7 +18,7 @@ function Room({ access, locale, end, player, header }: {
   player: Playback; header: (connected?: boolean) => React.ReactNode
 }) {
   const { local, online, busy, act, request, retry, failed, speak, speech, changePersonal, waiting,
-    changeHold, holdBusy, getIdeas, allowIdeas, translate, allowTranslation, stopPlayback } =
+    changeHold, holdBusy, getIdeas, allowIdeas, translate, readCheck, allowTranslation, stopPlayback } =
     useRoom(access, locale, finish, player)
   function finish(reason: Exit) {
     end(reason, local?.view.role === 'participant' && !!local.view.replies.length)
@@ -66,7 +66,7 @@ function Room({ access, locale, end, player, header }: {
     live, speak, speech, playing: local.view.playing,
     holding: linked ? local.view.holding : null, changeHold, holdBusy,
     ideas: linked ? local.view.ideas : undefined, getIdeas, allowIdeas,
-    translation: linked ? local.view.translation : undefined, translate, allowTranslation,
+    translation: linked ? local.view.translation : undefined, translate, allowTranslation, readCheck, checks: local.view.checks,
     mode: local.view.voiceMode, personal: local.view.personal, changePersonal,
     playCheck: waiting ? () => void player.play() : null,
   }

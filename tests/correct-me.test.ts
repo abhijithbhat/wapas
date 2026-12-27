@@ -114,3 +114,54 @@ test('a translated receipt after an interruption retires only the submitted sour
   expect(edited.preview).toBeNull()
   expect(edited.approval).toBeNull()
 })
+
+test('an interpretation is bound to one final delivery, through correction, cancellation and expiry', () => {
+  let now = 0
+  const guard = new RoomGuard(() => now)
+  const input = () => guard.change({ ...at(guard.room), type: 'inputStarted' })
+  const language = 'en-IN' as const
+  input()
+  guard.change({ ...at(guard.room), type: 'confirmed', text: 'Sunday?', language })
+  const source = guard.room.questions[0]!
+  const answer = { ...at(guard.room), questionId: source.id, revision: 1, language, voice: 'text' }
+  const interim = guard.sendText({ ...answer, draftVersion: 1, text: 'A moment.' })!
+  guard.delivered(interim, true)
+  const send = guard.sendText({ ...answer, draftVersion: 2, text: 'Yes.' })!
+  guard.delivered(send, false)
+  const other = guard.sendText({ ...at(guard.room), kind: 'message', messageId: separate,
+    language, voice: 'text', draftVersion: 3, text: 'Bring lunch.' })!
+  guard.delivered(other, false)
+  const request = (originalId: string) => guard.understand({ ...at(guard.room), originalId, language, text: 'Monday?' })
+  expect(request(send.sendId)).toBe(false)
+  input()
+  expect(request(interim.sendId)).toBe(false)
+  expect(request(send.sendId)).toBe(true)
+  const checkId = guard.checks[0]!.id
+  input()
+  expect(request(send.sendId)).toBe(false)
+  guard.change({ ...at(guard.room), type: 'inputCancelled' })
+  const linked = { ...at(guard.room), kind: 'clarification', messageId: id, checkId, originalId: send.sendId,
+    language, voice: 'text', draftVersion: 4, text: 'Sunday.' } as const
+  expect(sameBinding(linked, { ...linked, checkId: 'wrong' })).toBe(false)
+  expect(guard.sendText({ ...linked, originalId: other.sendId })).toBeNull()
+  expect(guard.sendText({ ...linked, checkId: 'wrong' })).toBeNull()
+  const confirm = () => guard.respond({ ...at(guard.room), checkId, action: 'confirm', afterMoment: false })
+  expect(guard.track(linked)).toBe(true)
+  const spoken = guard.approve(linked)!
+  expect(confirm()).toBe(false)
+  expect(guard.speak(spoken.sendId)).toBe(spoken)
+  expect(guard.dispatch(spoken)).toBe(true)
+  expect(guard.play(spoken)).toBe(true)
+  // Receiving permission to Play does not mean playback has started.
+  expect(confirm()).toBe(false)
+  guard.cancelSpeech()
+  expect(guard.pendingCheck(checkId)).toBeTruthy()
+  guard.change({ ...at(guard.room), type: 'corrected', id: source.id, revision: 1, language, text: 'Saturday?' })
+  expect(confirm()).toBe(false)
+  expect(guard.sendText({ ...linked, ...at(guard.room) })).toBeNull()
+  expect(guard.checks[0]?.confirmed).toBe(false)
+  expect(guard.replies[1]).toMatchObject({ source, text: 'Yes.' })
+  now += roomLifetime
+  expect(guard.room.closed).toBe(true)
+  expect(guard.checks).toEqual([])
+})

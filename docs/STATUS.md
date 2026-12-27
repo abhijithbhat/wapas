@@ -1,5 +1,39 @@
 # Wapas status
 
+## Stage 10A · Listener understanding confirmation
+
+**Local only · ₹0.** No deployment, public setting change, provider request, billing change or personal recording. Render remains on the previously deployed Practice build. The new experience is in this working tree.
+
+### What changed
+
+- Family can privately type or use the existing consent-based microphone editor on an eligible delivered answer or independent message. Review shows the source, exact interpretation and language before the separate send. Starting input pauses an unsent turn without sharing its text.
+- The speaker sees the original question when applicable, delivered words and interpretation together. **That’s right** confirms only that interpretation. **Give me a moment** leaves it open. **Let me clarify** opens the editable Correct Me flow. Dismissal is local and reversible. No reply, delivery, playback, timeout or disconnect signifies agreement.
+- Room identity, role, generation, source delivery, revision and check identity are validated server-side. Pending work cannot cross a changed target. History retains explicit responses. Temporary room limits and expiry remain in force. One check per eligible original bounds the history. A delivered clarification or changed question retires the prompt.
+- The optional continuation after the sample Sunday “Yes” shows the daughter's Monday question and the speaker's editable clarification. The base demonstration remains **4 → 4 actions**. The optional path takes six more through the daughter's result. No additional composer button or compulsory confirmation.
+- Kannada, Malayalam and English include private reading, manual language selection and exact outgoing review. The existing owner grant and family permission gate translation of submitted checks. The original stays visible. Reused Saaras, Translate, stock Bulbul and private consent paths were exercised with fixtures. Clarifications start with a neutral prompt. No 105B request guesses a speaker's intent.
+
+### Verification on Node 24.22.3
+
+| Local check | Observed result |
+| --- | --- |
+| `npm test` | 211 passed across 13 files, including the new room, ownership and playback regressions. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` | 132 passed on the compiled application. Two independent contexts, all nine interface pairs, all six private Practice reading directions, 200% text, interrupted work, correction, holding, consent and playback. |
+| `E2E_BASE_URL=http://127.0.0.1:43112 npm run test:e2e -- --workers=1 e2e/understanding.pw.ts e2e/question.pw.ts e2e/first-use.pw.ts` | 43 selected Chrome tests passed with normal timeouts. A prior 15-second test deadline was too short for a 15-second recording plus setup. |
+| `npm run build`, including `npm run typecheck`, and `npm run lint` | Passed. Vite warns about the 502.42 kB minified JavaScript chunk (152.53 kB gzip). |
+| `git diff --check` and visual checks | Passed. Eleven PNGs in `$HOME/Desktop/Wapas-10A-Review/`. Selected axe checks across 17 Chrome states reported zero violations. |
+
+[Testing evidence and two-device steps](TESTING.md#stage-10a--did-i-understand-you-correctly) include the failing cases and control counts. The [owner-only Live procedure](UNDERSTANDING-LIVE.md) is prepared and unexecuted.
+
+### Scope, limits and next manual check
+
+- **Room and server** changes are in `src/{protocol,room,turn,guard,translation}.ts` and `src/server/{practice,speech}.ts`.
+- **Client** changes are in `src/client/` under `conversation.tsx`, `conversation-thread.tsx`, `example.ts`, `main.tsx`, `session.ts`, `story.tsx`, `translation-copy.ts`, `understanding.tsx`, `understanding-copy.ts` and `understanding.css`.
+- **Evidence** includes `tests/{practice,correct-me}.test.ts`, `e2e/{understanding,correct-me,initiative,question,room}.pw.ts`, this status, `TESTING.md`, `TRANSLATION.md` and `UNDERSTANDING-LIVE.md`.
+
+This gives a listener a way to expose a wrong day even when the original reply is correctly linked. Only a person can judge whether the repair helped. Multiple checks are accessible from history with one expanded at a time. The optional example is scripted. A second misunderstanding of the same delivery needs a new conversation turn. Private reading previews reset on interruption. Larger scripts, long answers and outgoing review require vertical scrolling.
+
+**Next manual check** — with a willing pair on two physical devices, try the fictional Sunday example and a negated pickup time. Ask which plan is settled and whether dismissal could be mistaken for agreement. Observe discoverability, reach, language and focus. No new human feedback, assistive technology session, native-language validation, real audio or provider quality evidence is claimed.
+
 ## Stage 10 · Which day did Appa mean?
 
 **Local changes only · ₹0.** The public Render page was inspected in Practice before editing. Only the home page and static assets were permitted for the deployed walkthrough. Paired sessions and the revised experience ran on loopback. No new Live verification, personal audio, publishing or deployment. The [test record and voluntary five-minute script](TESTING.md) separate the supplied Checkpoint 3 observations from hypotheses and browser evidence.

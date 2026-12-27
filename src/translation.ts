@@ -34,6 +34,9 @@ export const visitQuestion = { 'en-IN': 'Dad, shall I come on Sunday?', 'kn-IN':
 export const interview = { 'en-IN': 'How did your interview go?', 'kn-IN': 'ನಿನ್ನ ಸಂದರ್ಶನ ಹೇಗಾಯಿತು?', 'ml-IN': 'നിന്റെ ഇന്റർവ്യൂ എങ്ങനെയുണ്ടായിരുന്നു?' }
 const no = { 'en-IN': 'No', 'kn-IN': 'ಇಲ್ಲ', 'ml-IN': 'ഇല്ല' }
 const examples: Example[] = [
+  { 'en-IN': 'You mean Monday after lunch?', 'kn-IN': 'ನೀವು ಹೇಳಿದ್ದು ಸೋಮವಾರ ಊಟದ ನಂತರವೇ?', 'ml-IN': 'തിങ്കളാഴ്ച ഉച്ചഭക്ഷണത്തിന് ശേഷമാണോ ഉദ്ദേശിച്ചത്?' },
+  { 'en-IN': 'So I should come on Monday?', 'kn-IN': 'ಹಾಗಾದರೆ ನಾನು ಸೋಮವಾರ ಬರಬೇಕೇ?', 'ml-IN': 'അപ്പോൾ ഞാൻ തിങ്കളാഴ്ച വരണോ?' },
+  { 'en-IN': 'I meant Sunday after lunch. Monday is still undecided.', 'kn-IN': 'ನಾನು ಹೇಳಿದ್ದು ಭಾನುವಾರ ಊಟದ ನಂತರ. ಸೋಮವಾರದ ಬಗ್ಗೆ ಇನ್ನೂ ನಿರ್ಧರಿಸಬೇಕಿದೆ.', 'ml-IN': 'ഞായറാഴ്ച ഉച്ചഭക്ഷണത്തിന് ശേഷമാണ് ഉദ്ദേശിച്ചത്. തിങ്കളാഴ്ചയുടെ കാര്യം ഇനിയും തീരുമാനിക്കാനുണ്ട്.' },
   yes, no,
   visitQuestion,
   ...practiceQuestions,

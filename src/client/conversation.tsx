@@ -3,12 +3,15 @@ import { at, maxQuestions, maxReplies, maxText, targetOf, type Question, type Qu
 import { binding, needsTranslation, outgoing, turn, verified, type Turn, type Action } from '../turn.ts'
 import { clarification } from '../ideas.ts'
 import { languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
-import { originalFor, type Original, type IdeaPermission, type PersonalView, type Reply, type TranslationPermission, type VoiceMode } from '../protocol.ts'
+import { checkable, originalFor, type Original, type IdeaPermission, type PersonalView, type Reply, type TranslationPermission, type Understanding, type VoiceMode } from '../protocol.ts'
 import { practiceQuestions, type Purpose } from '../translation.ts'
 import { personalText } from '../personal.ts'
 import { copy, practiceOptions, type Words } from './copy.ts'
 import { LanguageChoice, Arrow } from './controls.tsx'
-import { newMessageId, rememberSpeaker, type ChangePersonal, type Request, type SpeechState } from './session.ts'
+import { newMessageId, rememberSpeaker, type ChangePersonal, type ReadCheck, type Request, type SpeechState } from './session.ts'
+import { CheckRecord, CheckRequest, Meaning, QuotedMessage } from './understanding.tsx'
+import { understandingCopy } from './understanding-copy.ts'
+import { storyCopy } from './story-copy.ts'
 import { PrivateCheck } from './personal.tsx'
 import type { Playback } from './playback.ts'
 import { QuestionMic } from './question-mic.tsx'
@@ -24,6 +27,8 @@ type Props = {
   canSend: boolean
   busy: boolean
   replies: readonly Reply[]
+  checks: readonly Understanding[]
+  readCheck: ReadCheck
   holding: QuestionRef | null
   changeHold: (target: QuestionRef, active: boolean) => Promise<void>
   holdBusy: boolean
@@ -68,20 +73,28 @@ function Reference({ original, t }: { original: Original; t: Words }) {
   </div>
 }
 
-function RoomReplies({ replies, correction, correctMe, t, children }: {
-  replies: readonly Reply[]; t: Words; children?: React.ReactNode
+function RoomReplies({ replies, correction, correctMe, t, children, state, checks, checkAction, reopen }: {
+  replies: readonly Reply[]; t: Words; children?: React.ReactNode; state: Turn; checks: readonly Understanding[]
+  checkAction?: (original: Original) => React.ReactNode
+  reopen?: (id: string) => (() => void) | undefined
   correction?: (reply: Extract<Reply, { kind: 'reply' }>) => React.ReactNode
   correctMe?: (reply: Original) => React.ReactNode
 }) {
   const cards = replies.toReversed().map(reply => {
     const original = reply.kind === 'clarification' && originalFor(replies, reply.originalId)
+    const check = checks.find(item => item.originalId === reply.sendId)
+    const answered = reply.kind === 'clarification' && checks.find(item => item.id === reply.checkId)
     return <article className={'panel pair ' + reply.kind} key={reply.sendId}
       id={'sent-' + reply.sendId} tabIndex={-1}>
       {reply.kind === 'reply' ? <h3 id={'source-' + reply.sendId} lang={reply.source.language}>{reply.source.text}</h3>
         : <h3>{reply.kind === 'message' ? t.newMessage : t.clarification}</h3>}
       {original && <Reference original={original} t={t} />}
+      {answered && <Meaning check={answered} locale={state.locale} family={!!checkAction}/>}
       <blockquote id={'words-' + reply.sendId} lang={reply.language}>{reply.text}</blockquote>
       {reply.voice && <VoiceLabel language={reply.language} voice={reply.voice} t={t} />}
+      {check && <CheckRecord check={check} room={state.room} replies={replies} locale={state.locale}
+        reopen={reopen?.(check.id)}/>}
+      {!check && reply.kind !== 'clarification' && checkable(state.room, replies, reply.sendId) && checkAction?.(reply)}
       {reply.kind === 'reply' && correction?.(reply)}
       {reply.kind !== 'clarification' ? correctMe?.(reply)
         : correctMe && <small>{t.clarificationSent}</small>}
@@ -114,6 +127,7 @@ function sameQuestion(ref: QuestionRef | null | undefined, q: Question) {
 
 type Writing = {
   question?: Question; text: string; language: Language
+  checking?: Original
   microphone?: boolean; review?: 'edit' | 'sample'; example?: boolean
 }
 export function Family(props: Props & {
@@ -124,6 +138,24 @@ export function Family(props: Props & {
   const newQuestion = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const [writing, setWriting] = useState<Writing | null>(null)
+  const [reviewed, review] = useState<Writing | null>(null)
+  const check = writing?.checking
+  const valid = !!check && checkable(room, replies, check.sendId)
+  const checking = valid && reviewed === writing && room.input && props.connected
+  useLayoutEffect(() => {
+    // A snapshot can arrive even if the sending tab lost the acknowledgement.
+    if (check && props.checks.some(item => item.originalId === check.sendId)) {
+      returnFocus.current = document.getElementById('sent-' + check.sendId)
+      setWriting(null)
+      review(null)
+    }
+  }, [check, props.checks])
+  const checkWords = understandingCopy[locale]
+  const checkTitle = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => { review(null) }, [locale, room.generation, props.connected])
+  useLayoutEffect(() => {
+    if (checking) checkTitle.current?.focus()
+  }, [checking])
   const [composing, setComposing] = useState(false)
   const [cancelled, setCancelled] = useState(false)
   const attempt = useRef(0)
@@ -138,6 +170,7 @@ export function Family(props: Props & {
     return request(s => s.emitWithAck('input', { ...at(room), type: 'inputStarted' }))
   }
   const original = waiting?.kind === 'clarification' && originalFor(replies, waiting.originalId)
+  const waitingCheck = waiting?.kind === 'clarification' && props.checks.find(item => item.id === waiting.checkId)
   const source = waiting && room.questions.find(q => q.id === waiting.questionId)
   useLayoutEffect(() => {
     if (writing || !returnFocus.current) return
@@ -157,6 +190,16 @@ export function Family(props: Props & {
     if (composing || !writing || !room.input || !canSend) return
     const { question, text, language } = writing
     const data = { ...at(room), text, language }
+    if (check) {
+      if (!checking) return
+      const ok = await request(s => s.emitWithAck('understand', { ...data, originalId: check.sendId }))
+      review(null)
+      if (ok) {
+        returnFocus.current = document.getElementById('sent-' + check.sendId)
+        setWriting(null)
+      }
+      return
+    }
     const ok = await request(s => s.emitWithAck('input', question
       ? { ...data, type: 'corrected', id: question.id, revision: question.revision }
       : { ...data, type: 'confirmed' }))
@@ -165,6 +208,7 @@ export function Family(props: Props & {
   async function cancel() {
     if (!room.input || await request(s => s.emitWithAck('input', { ...at(room), type: 'inputCancelled' }))) {
       setWriting(null)
+      review(null)
       setComposing(false)
       setCancelled(!!writing?.microphone || !!writing?.review)
     }
@@ -174,15 +218,17 @@ export function Family(props: Props & {
       <h2>{t.listenNow}</h2>
       {original ? <><h3>{t.clarification}</h3><Reference original={original} t={t} /></>
         : source ? <h3 lang={source.language}>{source.text}</h3> : <h3>{t.newMessage}</h3>}
+      {waitingCheck && <Meaning check={waitingCheck} locale={locale} family/>}
       <blockquote id="to-play" lang={waiting.language}>{waiting.text}</blockquote>
       <VoiceLabel language={waiting.language} voice={waiting.voice} t={t} />
       <button aria-describedby="to-play" onClick={() => void player.play()}>{t.play}</button>
     </section>}
     <section className="panel stack ask-panel">
-      <h1>{writing?.microphone && props.connected && room.input ? mic.voice
+      <h1 ref={checkTitle} tabIndex={-1}>{check ? checkWords.title : writing?.microphone && props.connected && room.input ? mic.voice
         : writing?.question ? t.correct : writing ? t.ask : replies.length ? t.conversation
         : questions.length && !waiting ? t.theirTurn : t.family}</h1>
       {cancelled && <p role="status">{mic.cancelled}</p>}
+      {check && <QuotedMessage original={check} locale={locale}/>}
       {writing?.microphone && props.connected && room.input
         ? <QuestionMic key={room.generation} room={room} locale={locale}
             permission={props.live ? props.recognition ?? null : 'practice'}
@@ -191,24 +237,41 @@ export function Family(props: Props & {
             edit={(text, sample) => setWriting({ ...writing, microphone: false,
               ...(text !== undefined && { text, review: sample ? 'sample' : 'edit' }) })} />
         : writing?.microphone && busy ? <p role="status">{t.connecting}</p>
+        : checking && writing ? <>
+          <div className="check-meaning" id="review-understanding">
+            <small>{checkWords.label} · <span lang={writing.language}>{languageInfo(writing.language).label}</span></small>
+            <p lang={writing.language}>{writing.text}</p>
+          </div>
+          <div className="row">
+            <button className="outline" disabled={busy} onClick={() => review(null)}>{storyCopy[locale].edit}</button>
+            <button disabled={!canSend} aria-describedby="review-understanding"
+              onClick={event => { if (event.detail <= 1) void submit() }}>{checkWords.send}</button>
+          </div>
+          <button className="quiet" disabled={busy} onClick={cancel}>{t.cancel}</button>
+        </>
         : writing ? <>
         {writing.microphone && <p role="status">{mic.cancelled}</p>}
-        {writing.review && <p role="status" className="notice">{mic[writing.review]}</p>}
+        {writing.review && <p role="status" className="notice">{check ? checkWords[writing.review] : mic[writing.review]}</p>}
         {writing.example && <p role="status" className="notice">{mic.checkExample}</p>}
-        <div className="row"><label htmlFor="question">{t.prompt}</label>
+        {check && <small>{valid ? checkWords.private : checkWords.changed}</small>}
+        <div className="row"><label htmlFor="question">{check ? checkWords.label : t.prompt}</label>
           <LanguageChoice label={t.questionLanguage} value={writing.language}
             change={language => setWriting({ ...writing, language })} />
         </div>
         <textarea id="question" autoFocus lang={writing.language} value={writing.text}
-          placeholder={t.prompt} maxLength={maxText} readOnly={busy && room.input}
+          placeholder={check ? checkWords.label : t.prompt} maxLength={maxText} readOnly={busy && room.input}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
           onChange={e => setWriting({ ...writing, text: e.target.value })} />
         <div className="row actions">
+          {valid && room.input && <button disabled={!canSend || composing || !writing.text.trim()}
+            onClick={() => review(writing)}>{t.review}<Arrow/></button>}
           <button className="quiet" disabled={busy} onClick={cancel}>{t.cancel}</button>
+          {valid && room.input && !writing.text && !writing.review && <button className="outline" disabled={!canSend || composing}
+            onClick={() => setWriting({ ...writing, microphone: true })}>{mic.voice}</button>}
           {writing.review && room.input && <button className="outline" disabled={!canSend || composing}
             onClick={() => setWriting({ ...writing, microphone: true })}>{mic.retry}</button>}
           {room.input
-            ? <button disabled={!canSend || composing || !writing.text.trim()} onClick={submit}>
+            ? !check && <button disabled={!canSend || composing || !writing.text.trim()} onClick={submit}>
                 {writing.question ? t.save : t.confirm}<Arrow />
               </button>
             : <button disabled={!canSend} onClick={() => {
@@ -237,8 +300,16 @@ export function Family(props: Props & {
         </details>}
       </>}
     </section>
-    <RoomReplies t={t} replies={replies} correction={({ source, interim, sendId }) =>
-      !interim && room.questions.some(q => q.id === source.id && q.revision === source.revision) &&
+    <RoomReplies t={t} replies={replies} state={state} checks={props.checks} checkAction={original =>
+      replies.length < maxReplies && <button className="quiet check-start" hidden={!!check} disabled={!!writing || !canSend}
+        aria-describedby={'words-' + original.sendId} onClick={event => {
+          returnFocus.current = event.currentTarget
+          setCancelled(false)
+          setWriting({ checking: original, text: '', language: locale })
+          void begin()
+        }}>{checkWords.ask}</button>
+    } correction={({ source, interim, sendId }) =>
+      !check && !interim && room.questions.some(q => q.id === source.id && q.revision === source.revision) &&
       <button className="quiet" disabled={!!writing || !canSend} aria-describedby={'source-' + sendId} onClick={() => edit(source)}>{t.correct}</button>
     }>
       {!!questions.length && <section className="stack">
@@ -339,6 +410,8 @@ function Composer(props: Props & { question?: Question; original?: Original; can
   const text = outgoing(state, draft)
   const translated = needsTranslation(draft)
   const tr = translationCopy[state.locale]
+  const check = original && props.checks.find(item => item.id === state.clarification?.checkId)
+  const retired = check && (check.confirmed || !checkable(state.room, props.replies, check.originalId))
   // A local phrase profile never changes the other seat in this room.
   const recipient = <small id="recipient">{tr.recipient} · {t.connectedFamily}</small>
   const changed = original?.kind === 'reply' && state.room.questions.find(q =>
@@ -352,9 +425,9 @@ function Composer(props: Props & { question?: Question; original?: Original; can
   const checked = personal?.phase === 'ready' && personal.checked.includes(language)
   const stock = voice && (!live || mode === 'stock')
   const available = stock || (selected && checked && personalText(language, text))
-  const ready = canSend && !state.room.input && !composing && !editingPreview && !!draft.text.trim() && !pendingVoice &&
+  const ready = canSend && !retired && !state.room.input && !composing && !editingPreview && !!draft.text.trim() && !pendingVoice &&
     (!translated || verified(state))
-  const description = translated ? 'recipient source-title outgoing' : 'outgoing'
+  const description = translated ? 'recipient source-title outgoing' : check ? 'source-title outgoing' : 'outgoing'
   const phrases = copy[input]
   const options = question && !live && !sameQuestion(state.requestedFor, question)
     ? practiceOptions(question.text, input) : []
@@ -380,6 +453,8 @@ function Composer(props: Props & { question?: Question; original?: Original; can
         <div className="source" id="source-title">
           <h2>{t.clarification}</h2>
           <Reference original={original} t={t} />
+          {check && <Meaning check={check} locale={state.locale}/>}
+          {retired && <p role="status">{understandingCopy[state.locale].changed}</p>}
           {changed && <p>{t.corrected} · <span lang={changed.language}>{changed.text}</span></p>}
           <small>{t.clarifyHint}</small>
         </div>
@@ -415,7 +490,7 @@ function Composer(props: Props & { question?: Question; original?: Original; can
       {translated && <small>{tr.original} · <span lang={input}>{languageInfo(input).label}</span></small>}
       <textarea id="draft"
         aria-describedby="source-title" value={draft.text} lang={input}
-        autoFocus={!question} placeholder={original ? t.clarify : question ? t.free : t.writeMessage}
+        autoFocus={!question} placeholder={check ? understandingCopy[state.locale].prompt : original ? t.clarify : question ? t.free : t.writeMessage}
         maxLength={maxText} readOnly={busy} onChange={e => act({ type: 'edit', text: e.target.value })}
         onCompositionStart={() => {
           setComposing(draft)
@@ -529,6 +604,19 @@ export function Participant(props: Props) {
   const original = correction && originalFor(replies, correction.originalId)
   const editing = state.selected === correction?.id
   const [hidden, setHidden] = useState(false)
+  const [dismissed, dismiss] = useState<string[]>([])
+  const [chosen, choose] = useState<string | null>(null)
+  const pendingChecks = props.checks.filter(item => !item.confirmed && checkable(room, replies, item.originalId))
+  const requests = pendingChecks.filter(item => !dismissed.includes(item.id))
+  // Keep the workspace reachable even if several messages need clarification.
+  const check = !hidden && !room.input && !correction
+    ? requests.find(item => item.id === chosen) ?? requests.at(-1) : undefined
+  const target = check && originalFor(replies, check.originalId)
+  function clarify(original: Original) {
+    const request = pendingChecks.find(item => item.originalId === original.sendId)
+    act({ type: 'openClarification', id: newMessageId(), originalId: original.sendId,
+      ...(request && { checkId: request.id }), source: original.kind === 'reply' ? original.source : null })
+  }
   const focusDraft = useRef(false)
   const previous = useRef<{ id: string; profile: number | null } | null>(null)
   useEffect(() => {
@@ -559,7 +647,7 @@ export function Participant(props: Props) {
   const last = room.questions.at(-1)
   return <>
     <div className="row turn-heading">
-      <h1>{room.input ? t.waiting : editing || active || composingMessage ? t.yourTurn
+      <h1>{room.input ? t.waiting : check || editing || active || composingMessage ? t.yourTurn
         : questions.length ? t.choosing : message || correction ? t.private : t.waiting}</h1>
       <button className="quiet cover" aria-controls="private" aria-expanded={!hidden} onClick={() => {
         if (!hidden) act({ type: 'pause' })
@@ -575,6 +663,28 @@ export function Participant(props: Props) {
     <div className="sr-only" role="status" aria-atomic="true">
       {last && <span key={last.id}>{t.incoming} · {room.questions.length}</span>}
     </div>
+    <div className="sr-only" role="status">
+      {check && understandingCopy[state.locale].incoming + ' · ' + requests.length}
+    </div>
+    {check && target && <CheckRequest key={[check.id, room.generation, props.translation?.grant, props.live].join('-')}
+        original={target} check={check} locale={state.locale} live={props.live} readCheck={props.readCheck}
+        allowed={!!props.translation?.allowed} canClarify={replies.length < maxReplies}
+        disabled={!props.canSend || switching || props.speech === 'pending' || props.speech === 'checking'}
+        respond={async action => {
+          const ok = await props.request(peer => peer.emitWithAck('respond', {
+            ...at(room), action, checkId: check.id, afterMoment: check.moment,
+          }))
+          if (ok) requestAnimationFrame(() => {
+            const id = action === 'confirm' ? 'sent-' + target.sendId : 'request-' + check.id
+            document.getElementById(id)?.focus()
+          })
+        }}
+        dismiss={() => {
+          dismiss(previous => [...previous, check.id])
+          requestAnimationFrame(() => document.getElementById('sent-' + target.sendId)?.focus())
+        }}
+        clarify={() => clarify(target)}/>}
+
     {hidden && <p className="notice" role="status">{t.concealed}</p>}
     <div className="stack workspace" id="private" hidden={hidden}>
       {room.input ? <p className="notice" role="status">{t.paused}</p>
@@ -640,11 +750,16 @@ export function Participant(props: Props) {
             onClick={openMessage}>{t.initiate}</button>)}
       <Profiles state={state} act={act} disabled={switching || room.input} />
     </div>
-    <RoomReplies t={t} replies={replies} correctMe={reply =>
+    <RoomReplies t={t} replies={replies} state={state} checks={props.checks} reopen={id =>
+      id === check?.id || hidden || room.input || correction ? undefined : () => {
+        choose(id)
+        dismiss(previous => previous.filter(item => item !== id))
+        requestAnimationFrame(() => document.getElementById('request-' + id)?.focus())
+      }
+    } correctMe={reply =>
       replies.length < maxReplies && <button className="outline correct-me" id={'correct-' + reply.sendId}
         aria-describedby={'words-' + reply.sendId} disabled={hidden || !!correction || switching || room.input}
-        onClick={() => act({ type: 'openClarification', id: newMessageId(), originalId: reply.sendId,
-          source: reply.kind === 'reply' ? reply.source : null })}>
+        onClick={() => clarify(reply)}>
         {t.correctMe}
       </button>
     } />

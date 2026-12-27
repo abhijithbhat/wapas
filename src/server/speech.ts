@@ -168,6 +168,7 @@ export class Speech {
     } else if (state === 'finished' && job.phase === 'playing' && role === 'participant' && this.personal) {
       const { sendId, language, draftVersion } = job.ticket
       this.#job = null
+      this.#room.guard.cancelSpeech()
       this.personal.heard = { sendId, language, draftVersion }
       job.ack(true)
     } else if (state === 'failed' || (state === 'finished' && this.playing)) {

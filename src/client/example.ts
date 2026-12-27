@@ -1,6 +1,6 @@
 import { TurnGuard } from '../guard.ts'
 import type { Language } from '../languages.ts'
-import { originalFor, type Reply } from '../protocol.ts'
+import { checkable, originalFor, type Reply, type Understanding } from '../protocol.ts'
 import { at, type Question, type QuestionRef } from '../room.ts'
 import { initialTurn, releasesHold, turn, type Action, type Turn } from '../turn.ts'
 import { visitQuestion } from '../translation.ts'
@@ -18,6 +18,7 @@ export type FamilyView = {
   questions: readonly ExampleQuestion[]
   replies: readonly Reply[]
   holding: QuestionRef | null
+  check?: Understanding
 }
 
 // The example has no transport, credentials or timer. Use the same input,
@@ -37,6 +38,8 @@ export class Example {
   view() {
     const { holding, replies } = this.#guard
     const family: FamilyView = { questions: [...this.#questions], holding, replies: [...replies] }
+    const [check] = this.#guard.checks
+    if (check) family.check = check
     return { state: this.#state, family }
   }
 
@@ -70,10 +73,21 @@ export class Example {
     })
   }
 
+  interpret(originalId: string, language: Language, text: string) {
+    const guard = this.#guard
+    if (guard.checks.length || !checkable(guard.room, guard.replies, originalId)) return false
+    guard.change({ ...at(guard.room), type: 'inputStarted' })
+    this.#state = turn(this.#state, { type: 'room', room: guard.room })
+    const sent = guard.understand({ ...at(guard.room), originalId, language, text })
+    this.#state = turn(this.#state, { type: 'room', room: guard.room })
+    return sent
+  }
+
   clarify(id: string, originalId: string) {
     const original = originalFor(this.#guard.replies, originalId)
     if (original) this.#state = turn(this.#state, {
-      type: 'openClarification', id, originalId, source: original.kind === 'reply' ? original.source : null,
+      type: 'openClarification', id, originalId, ...(this.#guard.checks[0] && { checkId: this.#guard.checks[0].id }),
+      source: original.kind === 'reply' ? original.source : null,
     })
   }
 

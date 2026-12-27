@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { languages } from '../src/languages.ts'
 import { copy } from '../src/client/copy.ts'
 import { questionCopy } from '../src/client/question-copy.ts'
-import { practiceQuestions } from '../src/translation.ts'
+import { practiceQuestions, visitQuestion, yes } from '../src/translation.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const locale = (page: Page) => page.locator('header select')
@@ -43,6 +43,100 @@ async function question(page: Page, text: string) {
   await button(page, 'Send question').click()
   await expect(cards(page, text)).toHaveCount(1)
 }
+
+for (const [from, to, final] of [
+  ['kn-IN', 'ml-IN', 'ഞായറാഴ്ച വരൂ.'],
+  ['ml-IN', 'kn-IN', 'ಭಾನುವಾರ ಬನ್ನಿ.'],
+] as const) test('the family sees the answered day before the pending day · ' + from, async ({ page, browser }) => {
+  const family = await browser.newPage({ viewport: { width: 360, height: 740 } })
+  const first = visitQuestion[from]
+  try {
+    await join(family, await create(page))
+    await button(family, 'New question').click()
+    await family.locator('main select').selectOption(from)
+    await editor(family).fill(first)
+    await button(family, 'Send question').click()
+    await page.locator('article select').selectOption(to)
+    await editor(page).fill(yes[to])
+    await question(family, monday)
+    await expect(cards(page, first)).toContainText(yes[to])
+    await expect(button(page, 'Send text')).toHaveCount(0)
+    await expect(family.locator('blockquote')).toHaveCount(0)
+    await button(page, 'Continue reply').click()
+    await expect(editor(page)).toHaveValue(yes[to])
+    await editor(page).fill(final)
+    await button(page, 'Send text').click()
+    for (const screen of [page, family]) {
+      const pair = screen.locator('.pair.reply')
+      await expect(pair.locator('h3')).toHaveText(first)
+      await expect(pair.locator('h3')).toHaveAttribute('lang', from)
+      await expect(pair.locator('blockquote')).toHaveText(final)
+      await expect(pair.locator('blockquote')).toHaveAttribute('lang', to)
+      await expect(cards(screen, monday)).not.toContainText(final)
+      await expect(cards(screen, monday)).toBeVisible()
+    }
+    await expect(family.locator('article').first()).toContainText(first)
+    await expect(family.locator('.pair.reply blockquote')).toBeInViewport({ ratio: 1 })
+    await expect(family.locator('h1')).not.toHaveText('Waiting for a reply')
+    await expect(family.locator('.pair.reply button')).toHaveAccessibleDescription(first)
+  } finally {
+    await endRoom(page)
+    await family.close()
+  }
+})
+
+test('change the day, reject a third browser and end with a private draft', async ({ page, browser }) => {
+  const family = await browser.newPage()
+  const other = await browser.newPage()
+  const t = copy['en-IN']
+  const first = visitQuestion['en-IN']
+  const second = 'ಭಾನುವಾರದ ಬದಲು Monday ಬರಲಾ?'
+  const privateWords = 'Let me check first.'
+  const answer = 'തിങ്കളാഴ്ച വരൂ.'
+  try {
+    const link = await create(page)
+    await join(family, link)
+    await question(family, first)
+    await editor(page).fill(privateWords)
+    await button(page, t.hold).click()
+    await expect(family.locator('.holding h3')).toHaveText(first)
+    await other.goto(link)
+    await button(other, t.join).click()
+    await expect(other.getByText(t.invalid)).toBeVisible()
+    await expect(other.locator('article, textarea')).toHaveCount(0)
+    await expect(other.locator('main')).not.toContainText(first)
+
+    await button(family, t.ask).click()
+    await family.locator('main select').selectOption('kn-IN')
+    await editor(family).fill(second)
+    await button(family, t.confirm).click()
+    await cards(page, second).getByRole('button', { name: t.answer }).click()
+    await expect(editor(page)).toBeEmpty()
+    await expect(family.locator('.holding, .pair')).toHaveCount(0)
+    await editor(page).fill(answer)
+    await expect(page.locator('.review')).toContainText(t.connectedFamily)
+    await button(page, t.send).evaluate(el => {
+      const send = el as HTMLButtonElement
+      send.click()
+      send.click()
+    })
+    for (const screen of [page, family]) {
+      await expect(screen.locator('.pair h3')).toHaveText(second)
+      await expect(screen.locator('.pair blockquote')).toHaveText(answer)
+      await expect(cards(screen, first)).not.toContainText(answer)
+    }
+    await button(page, t.back).click()
+    await expect(editor(page)).toHaveValue(privateWords)
+    await expect(family.locator('main')).not.toContainText(privateWords)
+    await expect(family.locator('.pair')).toHaveCount(1)
+    await endRoom(page)
+    for (const screen of [page, family]) {
+      await expect(button(screen, t.home)).toBeVisible()
+      await expect(screen.locator('article, textarea, blockquote')).toHaveCount(0)
+      await expect(screen.locator('main')).not.toContainText(privateWords)
+    }
+  } finally { await other.close(); await family.close() }
+})
 
 for (const { code } of languages) test('editable Practice examples keep the reply with Sunday · ' + code,
   async ({ page, browser }) => {
@@ -202,7 +296,7 @@ test('two people choose languages, interrupt a private reply, then leave', async
     await button(page, 'Send text').click()
     await expect(cards(family, sunday)).toContainText(reply)
     await expect(cards(family, monday)).not.toContainText(reply)
-    await expect(cards(family, monday).getByRole('button', { name: 'Correct' })).toBeVisible()
+    await expect(cards(family, monday).getByRole('button', { name: 'Correct question' })).toBeVisible()
     await expect(family.locator('blockquote')).toHaveCount(1)
     await button(page, 'Reply to this').click()
     await expect(editor(page)).toHaveValue('')
@@ -271,7 +365,7 @@ test('a fresh question, correction, disconnection and resumption need a delibera
     await join(family, link)
     await question(family, 'Would you like some tea?')
     await editor(page).fill('Tea, please.')
-    await button(family, 'Correct').click()
+    await button(family, 'Correct question').click()
     await editor(family).fill('Would you like some coffee?')
     await button(family, 'Save correction').click()
     await expect(cards(page, 'Would you like some coffee?')).toContainText('Tea, please.')
@@ -289,7 +383,7 @@ test('a fresh question, correction, disconnection and resumption need a delibera
     await page.reload()
     await expect(button(page, 'End room')).toBeEnabled()
     await expect(family.locator('blockquote')).toHaveCount(1)
-    await button(family, 'Correct').click()
+    await button(family, 'Correct question').click()
     await editor(family).fill('Coffee tomorrow?')
     await button(family, 'Save correction').click()
     await expect(cards(page, 'Coffee tomorrow?')).toBeVisible()

@@ -30,14 +30,24 @@ function Draft({ state, question }: { state: Turn; question: ExampleQuestion }) 
   </div>
 }
 
-function Editor({ state, act, composing, compose, suggestion, question }: {
+function Editor({ state, act, composing, compose, suggestion, question, interrupt }: {
   question: ExampleQuestion | undefined
   state: Turn; act: Act; composing: boolean; compose: (active: boolean) => void; suggestion: string
+  interrupt?: (() => void) | undefined
 }) {
   const t = copy[state.locale]
   const draft = state.drafts.get(state.selected!)!
   const label = state.message ? t.myMessage : state.clarification ? t.clarify : t.private
+  const sample = !draft.text && <div className="sample">
+    <small>{storyCopy[state.locale].use}</small>
+    <button lang={draft.language} disabled={composing} aria-describedby={interrupt && 'scene-hint'} onClick={() => {
+      act(question ? { type: 'select', questionId: question.id, text: suggestion } : { type: 'edit', text: suggestion })
+      if (interrupt) interrupt()
+      else document.getElementById('practice-draft')?.focus()
+    }}>{suggestion}{interrupt && <Arrow/>}</button>
+  </div>
   return <div className="practice-edit">
+    {interrupt && sample}
     <div className="row">
       <label htmlFor="practice-draft"><Lock/>{label}{question && ' · ' + storyCopy[state.locale][question.topic]}</label>
       <LanguageChoice label={question ? t.language : t.messageLanguage} value={draft.language} disabled={composing}
@@ -53,13 +63,7 @@ function Editor({ state, act, composing, compose, suggestion, question }: {
         compose(false)
       }}
       onChange={event => act({ type: 'edit', text: event.target.value })}/>
-    {!draft.text && <div className="sample">
-      <small>{storyCopy[state.locale].use}</small>
-      <button lang={draft.language} disabled={composing} onClick={() => {
-        act(question ? { type: 'select', questionId: question.id, text: suggestion } : { type: 'edit', text: suggestion })
-        document.getElementById('practice-draft')?.focus()
-      }}>{suggestion}</button>
-    </div>}
+    {!interrupt && sample}
   </div>
 }
 
@@ -116,21 +120,28 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
     window.scrollTo(0, 0)
   }, [scene, peek, reviewing])
 
-  function go(next: Scene) {
-    review(null)
+  function go(next: Scene, preview = false) {
+    const view = example.view()
+    review(preview ? view.state : null)
     compose(false)
     setPeek(false)
     setScene(next)
-    show(example.view())
+    show(view)
   }
   function act(action: Parameters<Act>[0]) {
     example.act(action)
     show(example.view())
     review(null)
   }
+  function interrupt() {
+    example.interrupt()
+    go('choice')
+  }
   function select(question: Question) {
     example.act({ type: 'resumeDraft', questionId: question.id })
-    go('reply')
+    // Opening the exact review never approves a reply. A different target
+    // always opens its own editor, even when it has a previous draft.
+    go('reply', question.id === first.id && !!state.drafts.get(question.id)?.text.trim())
   }
   function closeEditor() {
     if (scene === 'clarify') example.act({ type: 'cancelClarification' })
@@ -145,7 +156,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
   }
   const titleAndHint = {
     begin: [s.you, tea ? s.drinkPrompt : s.prompt],
-    choice: [s.interrupted, s.paused],
+    choice: [tea ? s.interrupted : s.whichDay, tea ? s.paused : s.chat],
     reply: [active && s[active.topic], active === second && draft && !draft.text ? s.blank : s.editHint],
     silent: [s.silent, s.silentHint],
     clarify: [s.fix, t.clarifyHint],
@@ -193,23 +204,36 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
           {scene === 'choice' ? <Draft state={state} question={first}/>
             : reviewing ? <ExactWords state={state} question={active}/>
             : <Editor state={state} question={active} act={act} composing={composing} compose={compose}
+                interrupt={scene === 'begin' ? interrupt : undefined}
                 suggestion={scene === 'message' ? interview[language] : scene === 'clarify' ? clarify : yes[language]}/>}
         </ConversationThread>}
-    <div className="story-controls" key={peek ? 'peek' : reviewing ? 'review' : scene}>
+    <div className="story-controls" key={peek ? 'peek' : reviewing ? 'review' : scene}
+      onClickCapture={event => {
+        // A double click can land on a different action after a scene change.
+        // Keyboard and assistive activations have no pointer click count.
+        if (event.detail > 1) event.stopPropagation()
+      }}>
       {peek ? <>
         <button onClick={() => setPeek(false)}>{s.return}<Arrow/></button>
         {family.holding && hold}
-      </> : reviewing ? <div className="decision">
-        <button className="outline" onClick={() => review(null)}>{s.edit}</button>
-        <button aria-describedby="exact" onClick={() => {
-          if (example.send(reviewed)) go(scene === 'message' ? 'end' : 'sent')
-        }}>{t.send}<Arrow/></button>
-      </div> : scene === 'begin' ? <>
-        <button disabled={!ready} onClick={() => { example.interrupt(); go('choice') }}>{s.next}<Arrow/></button>
+      </> : reviewing ? <>
+        <div className="decision">
+          <button className="outline" onClick={() => review(null)}>{s.edit}</button>
+          <button aria-describedby="exact" onClick={() => {
+            if (example.send(reviewed)) go(scene === 'message' ? 'end' : 'sent')
+          }}>{t.send}<Arrow/></button>
+        </div>
+        {scene === 'reply' && <button className="text-link change-target" onClick={closeEditor}>{s.choose}</button>}
+      </> : scene === 'begin' ? <>
+        {draft && draft.text && <button disabled={!ready} onClick={interrupt}>{s.next}<Arrow/></button>}
         <div className="small-actions">{silence}<button className="text-link" onClick={initiate}>{s.own}</button></div>
       </> : scene === 'choice' && second ? <>
-        <button aria-describedby={'q-' + first.id} onClick={() => select(first)}>{tea ? s.firstDrink : s.finish}<Arrow/></button>
-        <button className="secondary" aria-describedby={'q-' + second.id} onClick={() => select(second)}>{tea ? s.secondDrink : s.instead}</button>
+        <div className="decision">
+          <button aria-describedby={'q-' + first.id} onClick={() => select(first)}>
+            {state.drafts.get(first.id)?.text.trim() ? tea ? s.firstDrink : s.finish : s[first.topic]}
+          </button>
+          <button className="secondary" aria-describedby={'q-' + second.id} onClick={() => select(second)}>{tea ? s.secondDrink : s.instead}</button>
+        </div>
         <div className="small-actions">{hold}{silence}</div>
       </> : scene === 'silent' ? <>
         <button onClick={() => go(previous)}>{s.resume}</button>
@@ -223,7 +247,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
         {done}
       </> : scene === 'end' ? <>
         {!asked && ask}
-        <button className={asked ? '' : 'outline'} disabled={working} onClick={start}>{s.real}<Arrow/></button>
+        <button className={asked ? '' : 'outline'} disabled={working} onClick={start}>{u.start}<Arrow/></button>
         {unavailable && <p className="notice" role="alert">{t.unavailable}</p>}
         <div className="small-actions">
           <button className="text-link" disabled={working} onClick={() => restart(!tea)}>{s.another}</button>
@@ -237,7 +261,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
     </div>
     <div className="footnote">
       <small>{t.practice} · {s.alone}</small>
-      <button className="text-link" onClick={how}>{u.more}</button>
+      <button className="text-link" onClick={how}>{u.how}</button>
     </div>
   </main>
 }

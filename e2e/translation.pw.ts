@@ -152,6 +152,9 @@ test('two private profiles have separate shortcuts and drafts, and the participa
     await button(page, en.useOriginal).click()
     await button(page, 'ಮಗಳೇ').tap()
     await expect(page.getByLabel('Your draft')).toHaveValue('ಭಾನುವಾರ ಬಾ. ಮಗಳೇ')
+    await expect(page.locator('.voice-review')).toContainText('My family phrases · Daughter')
+    await expect(page.locator('#recipient')).toHaveText('For · Connected family member')
+    await expect(button(page, 'Send text')).toHaveAccessibleDescription(/Connected family member/)
     const privateWords = ['Daughter', 'Friend', 'See you soon.', 'ಮಗಳೇ', 'മോളേ', 'ಭಾನುವಾರ ಬಾ.', 'ഞായറാഴ്ച വാ.']
     for (const word of privateWords) {
       expect(frames.some(frame => frame.includes(word))).toBe(false)
@@ -227,6 +230,59 @@ test('reading needs consent, a new spoken language and voice need review and onl
       await expect(family.locator('.pair.reply')).toContainText('Dev')
       expect(calls.slice(3)).toEqual(['Come on Sunday at 5:30./dev_en_conversational'])
     } finally { await context.close(); await server.close() }
+  })
+
+for (const job of ['translation', 'speech'] as const) test('Monday interrupts the Sunday reply during ' + job,
+  async ({ page, browser }) => {
+    const family = await browser.newPage(phone)
+    const delayed = deferred<Response>()
+    const signals: AbortSignal[] = []
+    const server = await pair(page, family, async (_, init) => {
+      signals.push(init!.signal!)
+      return delayed.promise
+    }, true, 'translate')
+    const original = prompts['kn-IN']
+    const second = 'Or should I come on Monday?'
+    const words = replies['ml-IN']
+    try {
+      await button(family, 'New question').tap()
+      await family.locator('main select').selectOption('kn-IN')
+      await family.locator('textarea').fill(original)
+      await button(family, 'Send question').tap()
+      await page.locator('article select').selectOption('ml-IN')
+      await page.locator('textarea').fill(words)
+      if (job === 'translation') {
+        await choose(page, 'spoken', 'en-IN')
+        await button(page, en.translate).tap()
+      } else await button(page, 'Speak').tap()
+      await expect.poll(() => signals.length).toBe(1)
+      await ask(family, second)
+      await expect.poll(() => signals[0]?.aborted).toBe(true)
+      delayed.resolve(Response.json(job === 'speech' ? { audios: [wav(2205)] }
+        : { source_language_code: 'ml-IN', translated_text: replies['en-IN'] }))
+      await expect(button(page, 'Speak')).toHaveCount(0)
+      await expect(button(page, 'Send text')).toHaveCount(0)
+      await expect(page.locator('article').filter({ hasText: original })).toContainText(words)
+      await button(page, 'Continue reply').tap()
+      await expect(page.getByLabel('Your draft')).toHaveValue(words)
+      await expect(page.locator('.compose .source')).toContainText(original)
+      if (job === 'translation') {
+        await expect(page.getByLabel(en.preview)).toBeEmpty()
+        await expect(button(page, 'Send text')).toBeDisabled()
+        await button(page, en.useOriginal).tap()
+      }
+      await expect(family.locator('.pair, .ready-audio')).toHaveCount(0)
+      await button(page, 'Send text').tap()
+      await expect(family.locator('.pair h3')).toHaveText(original)
+      await expect(family.locator('.pair blockquote')).toHaveText(words)
+      await expect(family.getByRole('heading', { name: second })).toBeVisible()
+      await expect(button(family, 'Play')).toHaveCount(0)
+      expect(signals).toHaveLength(1)
+    } finally {
+      delayed.resolve(new Response(null, { status: 503 }))
+      await family.close()
+      await server.close()
+    }
   })
 
 for (const action of ['edit', 'interrupt', 'failure', 'timeout']) test('private independent translation · ' + action,

@@ -298,6 +298,24 @@ button.jump { text-decoration: underline; text-underline-offset: .2em; color: va
 .choices button { flex: 1 1 auto; font-size: 1.04rem; }
 .held, .pair blockquote { padding: .8rem 1rem; background: #edf5ef; border-radius: .85rem; }
 .pair blockquote { margin-top: .7rem; }
+.pair.reply blockquote {
+  position: relative;
+  margin-inline-start: 1.4rem;
+  border-end-end-radius: .2rem;
+  color: #123e32;
+  font-weight: 600;
+}
+.pair.reply blockquote::before {
+  content: "";
+  position: absolute;
+  left: -1rem;
+  top: -.5rem;
+  width: 1rem;
+  height: calc(50% + .5rem);
+  border: solid #b3482d;
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: .85rem;
+}
 .correct-me { margin-top: .8rem; min-height: 48px; }
 .pair.clarification { border-inline-start: .3rem solid #387764; }
 .pair.clarification h3, .reference button { color: var(--green); }

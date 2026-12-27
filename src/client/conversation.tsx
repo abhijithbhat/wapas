@@ -68,29 +68,39 @@ function Reference({ original, t }: { original: Original; t: Words }) {
   </div>
 }
 
-function RoomReplies({ replies, label, correction, correctMe, t }: {
-  replies: readonly Reply[]; label: string; t: Words
+function RoomReplies({ replies, correction, correctMe, t, children }: {
+  replies: readonly Reply[]; t: Words; children?: React.ReactNode
   correction?: (reply: Extract<Reply, { kind: 'reply' }>) => React.ReactNode
   correctMe?: (reply: Original) => React.ReactNode
 }) {
-  const mixed = replies.some(item => item.kind !== 'reply')
-  return <section className="stack history" aria-live="polite" aria-relevant="additions">
-    {replies.length > 0 && <h2 className="section-title">{mixed ? correction ? t.conversation : t.sentAll : label}</h2>}
-    {replies.toReversed().map(reply => {
-      const original = reply.kind === 'clarification' && originalFor(replies, reply.originalId)
-      return <article className={'panel pair ' + reply.kind} key={reply.sendId}
-        id={'sent-' + reply.sendId} tabIndex={-1}>
-        {reply.kind === 'reply' ? <h3 lang={reply.source.language}>{reply.source.text}</h3>
-          : <h3>{reply.kind === 'message' ? t.newMessage : t.clarification}</h3>}
-        {original && <Reference original={original} t={t} />}
-        <blockquote id={'words-' + reply.sendId} lang={reply.language}>{reply.text}</blockquote>
-        {reply.voice && <VoiceLabel language={reply.language} voice={reply.voice} t={t} />}
-        {reply.kind === 'reply' && correction?.(reply)}
-        {reply.kind !== 'clarification' ? correctMe?.(reply)
-          : correctMe && <small>{t.clarificationSent}</small>}
-      </article>
-    })}
-  </section>
+  const cards = replies.toReversed().map(reply => {
+    const original = reply.kind === 'clarification' && originalFor(replies, reply.originalId)
+    return <article className={'panel pair ' + reply.kind} key={reply.sendId}
+      id={'sent-' + reply.sendId} tabIndex={-1}>
+      {reply.kind === 'reply' ? <h3 id={'source-' + reply.sendId} lang={reply.source.language}>{reply.source.text}</h3>
+        : <h3>{reply.kind === 'message' ? t.newMessage : t.clarification}</h3>}
+      {original && <Reference original={original} t={t} />}
+      <blockquote id={'words-' + reply.sendId} lang={reply.language}>{reply.text}</blockquote>
+      {reply.voice && <VoiceLabel language={reply.language} voice={reply.voice} t={t} />}
+      {reply.kind === 'reply' && correction?.(reply)}
+      {reply.kind !== 'clarification' ? correctMe?.(reply)
+        : correctMe && <small>{t.clarificationSent}</small>}
+    </article>
+  })
+  // Family sees the newest delivery before open questions. Older cards stay
+  // reachable without announcing them a second time or duplicating their IDs.
+  const title = correction ? t.latest : replies.some(item => item.kind !== 'reply') ? t.sentAll : t.sent
+  return <>
+    <section className="stack history" aria-live="polite" aria-relevant="additions">
+      {cards.length > 0 && <h2 className="section-title">{title}</h2>}
+      {correction ? cards[0] : cards}
+    </section>
+    {children}
+    {correction && cards.length > 1 && <section className="stack history">
+      <h2 className="section-title">{t.earlierMessages}</h2>
+      {cards.slice(1)}
+    </section>}
+  </>
 }
 
 function pending({ state, replies }: Props) {
@@ -170,7 +180,8 @@ export function Family(props: Props & {
     </section>}
     <section className="panel stack ask-panel">
       <h1>{writing?.microphone && props.connected && room.input ? mic.voice
-        : writing?.question ? t.correct : writing ? t.ask : questions.length && !waiting ? t.theirTurn : t.family}</h1>
+        : writing?.question ? t.correct : writing ? t.ask : replies.length ? t.conversation
+        : questions.length && !waiting ? t.theirTurn : t.family}</h1>
       {cancelled && <p role="status">{mic.cancelled}</p>}
       {writing?.microphone && props.connected && room.input
         ? <QuestionMic key={room.generation} room={room} locale={locale}
@@ -226,24 +237,25 @@ export function Family(props: Props & {
         </details>}
       </>}
     </section>
-    {!!questions.length && <section className="stack">
-      <h2 className="section-title">{t.pending}</h2>
-      {questions.map(q => {
-        const held = sameQuestion(props.holding, q)
-        return <article key={q.id} className={held ? 'panel row holding' : 'panel row'}>
-          <div role="status" aria-atomic="true">
-            {held && <p>{t.answering}</p>}
-            <h3 id={'pending-' + q.id} lang={q.language}>{q.text}</h3>
-          </div>
-          <button className="outline" disabled={!!writing || !canSend}
-            aria-describedby={'pending-' + q.id} onClick={() => edit(q)}>{t.correct}</button>
-        </article>
-      })}
-    </section>}
-    <RoomReplies t={t} replies={replies} label={t.replies} correction={({ source, interim, sendId }) =>
+    <RoomReplies t={t} replies={replies} correction={({ source, interim, sendId }) =>
       !interim && room.questions.some(q => q.id === source.id && q.revision === source.revision) &&
-      <button className="quiet" disabled={!!writing || !canSend} aria-describedby={'words-' + sendId} onClick={() => edit(source)}>{t.correct}</button>
-    } />
+      <button className="quiet" disabled={!!writing || !canSend} aria-describedby={'source-' + sendId} onClick={() => edit(source)}>{t.correct}</button>
+    }>
+      {!!questions.length && <section className="stack">
+        <h2 className="section-title">{t.pending}</h2>
+        {questions.map(q => {
+          const held = sameQuestion(props.holding, q)
+          return <article key={q.id} className={held ? 'panel row holding' : 'panel row'}>
+            <div role="status" aria-atomic="true">
+              {held && <p>{t.answering}</p>}
+              <h3 id={'pending-' + q.id} lang={q.language}>{q.text}</h3>
+            </div>
+            <button className="outline" disabled={!!writing || !canSend}
+              aria-describedby={'pending-' + q.id} onClick={() => edit(q)}>{t.correct}</button>
+          </article>
+        })}
+      </section>}
+    </RoomReplies>
     {props.translation && <section className="panel stack">
       <p id="family-translation">{tr.family}</p>
       <button className="outline" aria-describedby="family-translation"
@@ -327,7 +339,8 @@ function Composer(props: Props & { question?: Question; original?: Original; can
   const text = outgoing(state, draft)
   const translated = needsTranslation(draft)
   const tr = translationCopy[state.locale]
-  const recipient = state.profile !== null ? state.profiles[state.profile]!.label : original && t.connectedFamily
+  // A local phrase profile never changes the other seat in this room.
+  const recipient = <small id="recipient">{tr.recipient} · {t.connectedFamily}</small>
   const changed = original?.kind === 'reply' && state.room.questions.find(q =>
     q.id === original.source.id && q.revision !== original.source.revision)
   const controls = { ...props, disabled: busy || !!composing, composing: setEditingPreview }
@@ -341,7 +354,7 @@ function Composer(props: Props & { question?: Question; original?: Original; can
   const available = stock || (selected && checked && personalText(language, text))
   const ready = canSend && !state.room.input && !composing && !editingPreview && !!draft.text.trim() && !pendingVoice &&
     (!translated || verified(state))
-  const description = translated ? 'source-title outgoing' : 'outgoing'
+  const description = translated ? 'recipient source-title outgoing' : 'outgoing'
   const phrases = copy[input]
   const options = question && !live && !sameQuestion(state.requestedFor, question)
     ? practiceOptions(question.text, input) : []
@@ -439,7 +452,7 @@ function Composer(props: Props & { question?: Question; original?: Original; can
     <div className="stack review">
       <TranslationPanel {...controls} purpose="spoken" />
       <div className="voice-review stack" id="voice-review">
-        {recipient && <small>{tr.recipient} · <bdi>{recipient}</bdi></small>}
+        {state.profile !== null && <small>{tr.profiles} · <bdi>{state.profiles[state.profile]!.label}</bdi></small>}
         <div className="row">
           <small className="selection" role="status" aria-atomic="true">
             {draft.spoken || manual ? t.manualLanguage : t[languageSource]} · <span lang={language}>{label}</span>
@@ -480,10 +493,11 @@ function Composer(props: Props & { question?: Question; original?: Original; can
           <small>{t.replying}</small>
           <h3 lang={question.language}>{question.text}</h3>
         </> : <h3>{t.newMessage}</h3>}
-        {recipient && <small>{tr.recipient} · <bdi>{recipient}</bdi></small>}
+        {recipient}
         {live && <VoiceLabel language={language} voice={draft.voice} t={t} />}
       </Verification>}
       {!translated && text.trim() && <div className="outgoing" id="outgoing" tabIndex={-1}>
+        {recipient}
         {question && <p lang={question.language}>{question.text}</p>}
         {original && <>
           <small>{t.originalMessage}</small>
@@ -626,7 +640,7 @@ export function Participant(props: Props) {
             onClick={openMessage}>{t.initiate}</button>)}
       <Profiles state={state} act={act} disabled={switching || room.input} />
     </div>
-    <RoomReplies t={t} replies={replies} label={t.sent} correctMe={reply =>
+    <RoomReplies t={t} replies={replies} correctMe={reply =>
       replies.length < maxReplies && <button className="outline correct-me" id={'correct-' + reply.sendId}
         aria-describedby={'words-' + reply.sendId} disabled={hidden || !!correction || switching || room.input}
         onClick={() => act({ type: 'openClarification', id: newMessageId(), originalId: reply.sendId,

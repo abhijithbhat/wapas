@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Language } from '../languages.ts'
+import { languages, type Language } from '../languages.ts'
+import { practiceQuestions } from '../translation.ts'
 import { Arrow, LanguageChoice } from './controls.tsx'
 import { copy } from './copy.ts'
 import { FamilyArt } from './family-art.tsx'
 import { firstUse } from './first-use-copy.ts'
+import { questionCopy } from './question-copy.ts'
 import { Story } from './story.tsx'
+import { translationCopy } from './translation-copy.ts'
 import './first-use.css'
 
 export type Entry = {
@@ -18,19 +21,28 @@ export type Entry = {
 function How({ locale, close }: { locale: Language; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const t = firstUse[locale]
+  const tr = translationCopy[locale]
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog className="guide" aria-labelledby="guide-title" ref={dialog} onClose={close}>
     <div className="row">
       <h2 id="guide-title">{t.how}</h2>
       <button className="quiet" onClick={() => dialog.current?.close()}>{t.close} <span aria-hidden="true">×</span></button>
     </div>
-    <p>{t.rooms}</p>
-    <p className="example-note"><strong>{copy[locale].practice}</strong> · {t.local}</p>
-    <h3>{t.live}</h3>
+    <p>{t.translate}</p>
     <p>{t.permission}</p>
-    <ol>{[t.hear, t.suggest, t.translate, t.speak, t.voice].map(line => <li key={line}>{line}</li>)}</ol>
+    <div className="example-note">
+      <strong>{tr.practice}</strong>
+      {languages.map(({ code }) => <p lang={code} key={code}>{practiceQuestions[0]![code]}</p>)}
+      <strong>{t.path}</strong>
+      <p>{questionCopy[locale].examples} → {copy[locale].confirm} → {tr.reading} → {tr.example}</p>
+    </div>
+    <p>{t.evidence}</p>
+    <h3>{t.live}</h3>
+    <ol>{[t.hear, t.suggest, t.speak, t.voice].map(line => <li key={line}>{line}</li>)}</ol>
     <p>{t.unavailable}</p>
-    <small>{t.evidence}</small>
+    <h3>{copy[locale].practice}</h3>
+    <p>{t.local}</p>
+    <small>{t.rooms}</small>
   </dialog>
 }
 
@@ -40,7 +52,7 @@ function Landing({ locale, working, unavailable, start, experience, how }: Entry
   return <main className="landing">
     <div className="opening">
       <h1>{t.headline} <span>{t.still} <em>{t.last}</em></span></h1>
-      <p>{t.intro}</p>
+      <p>{t.intro} <strong>{t.dilemma}</strong></p>
     </div>
     <FamilyArt locale={locale} label={t.art}/>
     <div className="entry-actions">
@@ -59,12 +71,15 @@ function Landing({ locale, working, unavailable, start, experience, how }: Entry
       {unavailable && <p className="notice" role="alert">{room.unavailable}</p>}
     </div>
     <div className="footnote">
+      <div className="service-note">
+        <button className="text-link" onClick={how} aria-describedby="service-mode">
+          <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.5"/>
+          </svg>{t.how}
+        </button>
+        <small id="service-mode">{t.off}</small>
+      </div>
       <p><strong>{t.link}</strong> {t.join}</p>
-      <button className="text-link" onClick={how}>
-        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.5"/>
-        </svg>{t.how}
-      </button>
     </div>
   </main>
 }

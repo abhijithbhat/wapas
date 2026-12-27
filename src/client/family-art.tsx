@@ -166,9 +166,9 @@ function Home({ father = false }: { father?: boolean }) {
 }
 
 const lines = {
-  'en-IN': ['Sunday?', 'Or Monday?', 'Sunday.'],
-  'kn-IN': ['ಭಾನುವಾರ?', 'ಸೋಮವಾರ?', 'ಭಾನುವಾರ.'],
-  'ml-IN': ['ഞായറാഴ്ച?', 'തിങ്കളാഴ്ച?', 'ഞായറാഴ്ച.'],
+  'en-IN': ['Sunday?', 'Or Monday?', 'Yes…'],
+  'kn-IN': ['ಭಾನುವಾರ?', 'ಸೋಮವಾರ?', 'ಹೌದು…'],
+  'ml-IN': ['ഞായറാഴ്ച?', 'തിങ്കളാഴ്ച?', 'അതെ…'],
 }
 
 export function FamilyArt({ locale, label }: { locale: Language; label: string }) {
@@ -177,8 +177,8 @@ export function FamilyArt({ locale, label }: { locale: Language; label: string }
     <g transform="translate(53 24)"><Home/></g>
     <g transform="translate(352 207)"><Home father/></g>
     <g fill="none" stroke="#c75a3a" strokeWidth="3" strokeLinecap="round">
-      <path className="story-line" pathLength="1" d="M352 70C281 72 359 175 321 237c-33 54 49 54 13 6s-14 68-10 97c8 53-89 12-99 71"/>
-      <circle cx="352" cy="70" r="5" fill="#c75a3a"/>
+      <path className="story-line" pathLength="1" d="M327 121C297 146 352 178 321 237c-33 54 49 54 13 6s-14 68-10 97c8 53-89 12-99 71"/>
+      <circle cx="327" cy="121" r="5" fill="#c75a3a"/>
       <circle cx="225" cy="411" r="5" fill="#c75a3a"/>
       <path d="m535 48 9-18m2 28 22-9M86 460l-19 6m28 5-13 17"/>
     </g>

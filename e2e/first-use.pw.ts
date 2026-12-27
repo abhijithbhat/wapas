@@ -3,7 +3,7 @@ import { copy } from '../src/client/copy.ts'
 import { firstUse } from '../src/client/first-use-copy.ts'
 import { storyCopy } from '../src/client/story-copy.ts'
 import { languages } from '../src/languages.ts'
-import { interview, visitQuestion, yes } from '../src/translation.ts'
+import { interview, practiceQuestions, visitQuestion, yes } from '../src/translation.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const s = storyCopy['en-IN']
@@ -27,6 +27,23 @@ async function fits(page: Page) {
   })
   expect(errors).toEqual([])
 }
+
+test('a first visit reaches the interruption in two actions and the paired reply in four', async ({ page }) => {
+  await page.goto('/')
+  await button(page, u.try).click()
+  await button(page, 'Yes').click()
+  await expect(page.locator('.thread-link .incoming')).toHaveCount(2)
+  await expect(page.locator('textarea')).toHaveCount(0)
+  await expect(page.locator('.draft-words blockquote')).toHaveText('Yes')
+  await expect(button(page, t.send)).toHaveCount(0)
+  await button(page, s.finish).click()
+  await expect(page.locator('#exact blockquote')).toHaveText('Yes')
+  await expect(page.locator('.thread-link')).toContainText(visitQuestion['en-IN'])
+  await expect(page.locator('.received')).toHaveCount(0)
+  await button(page, t.send).click()
+  await expect(page.locator('.received.reply blockquote')).toHaveText('Yes')
+  await expect(page.locator('.incoming').last()).toContainText(t.pending)
+})
 
 for (const { code } of languages) test('private example, link, correction and independent send · ' + code, async ({ page }) => {
   const room = copy[code]
@@ -57,6 +74,10 @@ for (const { code } of languages) test('private example, link, correction and in
   await expect(secondary).toHaveCSS('text-decoration-line', 'underline')
   await tap(home.how)
   await expect(page.getByRole('dialog')).toContainText(home.translate)
+  await expect(page.getByRole('dialog')).toContainText(home.evidence)
+  for (const language of languages) {
+    await expect(page.locator('.example-note p[lang="' + language.code + '"]')).toHaveText(practiceQuestions[0]![language.code])
+  }
   await page.keyboard.press('Escape')
   await expect(button(page, home.how)).toBeFocused()
   await tap(home.try)
@@ -66,8 +87,7 @@ for (const { code } of languages) test('private example, link, correction and in
   await expect(page.locator('.incoming [lang="kn-IN"]')).toHaveText(visitQuestion['kn-IN'])
   await expect(page.locator('.incoming [lang="en-IN"]')).toHaveText(visitQuestion['en-IN'])
   await tap(yes[code])
-  await expect(editor).toHaveValue(yes[code])
-  await tap(story.next)
+  await expect(page.locator('h1')).toBeFocused()
   await expect(button(page, room.send)).toHaveCount(0)
   await expect(page.locator('.thread-link .incoming')).toHaveCount(2)
   await expect(page.locator('.draft-words blockquote')).toHaveText(yes[code])
@@ -76,6 +96,8 @@ for (const { code } of languages) test('private example, link, correction and in
   await expect(received.locator('textarea, blockquote, .draft-words')).toHaveCount(0)
   await tap(story.return)
   await tap(story.finish)
+  await expect(page.locator('#exact blockquote')).toHaveText(yes[code])
+  await tap(story.edit)
   await expect(editor).toHaveValue(yes[code])
   await expect(button(page, room.send)).toHaveCount(0)
   await tap(room.review)
@@ -111,7 +133,7 @@ for (const { code } of languages) test('private example, link, correction and in
   await expect(page.locator('h1')).toHaveText(story.end)
   await expect(received.locator('.received.message blockquote')).toHaveText(interview[code])
   await expect(received.locator('.thread-link .received.message')).toHaveCount(0)
-  await tap(home.more)
+  await tap(home.how)
   await expect(page.getByRole('dialog')).toContainText(home.local)
   await tap(home.close)
   await tap(story.replay)
@@ -145,6 +167,8 @@ for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800],
     await editor.fill('Monday at four.')
     await button(page, s.choose).click()
     await button(page, s.finish).click()
+    await expect(page.locator('#exact blockquote')).toHaveText('ഞായറാഴ്ച വരൂ. Sunday!')
+    await button(page, s.edit).click()
     await expect(editor).toHaveValue('ഞായറാഴ്ച വരൂ. Sunday!')
     await button(page, s.choose).click()
     await button(page, s.instead).click()
@@ -188,7 +212,7 @@ for (const { code } of languages) test('200% text, mixed drafts and new review �
   await button(page, storyCopy[code].next).click()
   await fits(page)
   await button(page, storyCopy[code].finish).click()
-  await button(page, copy[code].review).click()
+  await expect(page.locator('#exact blockquote')).toHaveText(text.trim())
   await fits(page)
   const send = await button(page, copy[code].send).boundingBox()
   expect(send!.width).toBeGreaterThan(260)
@@ -232,14 +256,14 @@ test('touch, silence, new example, cancellation, and a clean transition to a rea
     await tap(s.another)
     await expect(page.locator('.incoming [lang="ml-IN"]')).toHaveText(storyCopy['ml-IN'].teaQuestion)
     await tap('Yes')
-    await tap(s.next)
+    await expect(page.locator('.draft-words blockquote')).toHaveText('Yes')
     await tap(s.secondDrink)
     await page.locator('textarea').fill('Coffee please.')
     await tap(t.review)
     await tap(t.send)
     await expect(page.locator('.thread-link')).toContainText(s.otherDrink)
     await tap(s.done)
-    await tap(s.real)
+    await tap(u.start)
     await family.goto(await page.getByLabel(t.link).inputValue())
     await expect(button(family, u.try)).toHaveCount(0)
     await button(family, t.join).click()

@@ -1,5 +1,67 @@
 # Wapas status
 
+## Stage 10 · Which day did Appa mean?
+
+**Local changes only · ₹0.** The public Render page was inspected in Practice before editing. Only the home page and static assets were permitted for the deployed walkthrough. Paired sessions and the revised experience ran on loopback. No new Live verification, personal audio, publishing or deployment. The [test record and voluntary five-minute script](TESTING.md) separate the supplied Checkpoint 3 observations from hypotheses and browser evidence.
+
+### Changes and evidence
+
+- The opening now presents an unfinished answer and asks which day it means. The one-device sample takes **4 activations** through deliberate delivery, previously **6**. Including the independent interview question takes **8**, previously **10**. Counts match across three languages at three sizes. Five-second comprehension and human completion within 30 seconds remain open.
+- The sample interruption preserves the private draft. Returning to the first question opens exact review. Switching opens the other question’s own editor. Editing, changing the target, holding, silence and deliberate sending are available. The guide identifies the two-device Practice translation steps and the limits of prior Sarvam evidence.
+- On the family screen the newest received message and its source now precede pending questions. The family correction control describes the question. Participant review separates the room recipient from the private phrase profile. No room protocol, provider, consent or billing changes.
+- Three new tests reproduced the extra step and the misleading family ordering before the fix. Additional checks cover switching days, rejecting a third browser, ending mid-draft and interrupting a Sunday translation or synthesis with Monday. The 05A and 07A walkthrough retained a private answer across a separate message and its linked correction.
+
+| Interface | Start | First reply | Interruption coverage |
+| --- | --- | --- | --- |
+| ಕನ್ನಡ · kn-IN | ಅಪ್ಪನಾಗಿ ಉತ್ತರಿಸಿ ನೋಡಿ | ಹೌದು | Kannada Sunday, English interruption, Malayalam reply |
+| മലയാളം · ml-IN | അച്ഛനായി മറുപടി നൽകൂ | അതെ | Malayalam Sunday, English interruption, Kannada reply |
+| English · en-IN | Try replying as Appa | Yes | English Sunday, mixed Kannada–English interruption, switch to Monday in Malayalam |
+
+### Verification on Node 24.22.3
+
+| Check | Observed result |
+| --- | --- |
+| `npm run build`, `npm run typecheck`, `npm run lint`, `git diff --check` | Passed |
+| `npm test` | 209 passed in 13 files |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` | 117 passed. Includes nine interface preference pairs, all six directed Practice translations, mixed input, stale audio, Stop, reconnect and 200% text. |
+| Chrome with `E2E_BASE_URL` on loopback and `npm run test:e2e -- --workers=1` | 20 selected cases passed across first use, paired day changes, profile switching and delayed jobs. |
+| Chrome visual checks and locally cached axe-core 4.14.1 | All four main controls fit at default text size in each tested home-to-reply path. No violations reported in the selected WCAG A/AA rules on 18 one-device states. 52 synthetic screenshots and an offline comparison page are outside the repository in the Desktop folder `Wapas-10-Review`. |
+
+One intermediate Chrome run exposed a double-click landing on Change question. The control moved and the walkthrough ignores repeated pointer clicks on its actions. A separate WebKit run with a shortened 14-second test limit timed out twice. Both delayed-job cases passed under the normal limit in the full suite and in Chrome.
+
+**Open risks.** A real room still has a long editor on a small phone. Voice selection can raise expectations of speech in text-only Practice. Displaying a question beside a reply cannot establish what the listener understood. Rooms still depend on one running server process. Physical keyboards and screens, screen-reader announcements, native-speaker review, actual speech quality and the revised build on Render are untested. No accessibility or clinical certification is implied.
+
+**Next manual check.** Invite a first-time visitor and an independent listener to [try the five-minute script](TESTING.md#five-minute-voluntary-test). Keep the intended day private until the listener identifies it or says it is unclear. Log only anonymous outcomes. A skipped or silent turn is never agreement.
+
+### Product assessment · proposals only
+
+The strongest opportunity is to let both people check their understanding of a plan after an interruption. The current thread preserves what was sent. It cannot tell Appa whether someone read “Yes” as Sunday. These rankings are design judgments, with priority given to preventing misunderstandings, then reducing repeated effort. None has been implemented or validated with users.
+
+| Rank and proposal | User value | Feasibility | Originality |
+| --- | --- | --- | --- |
+| 1. Optional listener check-back on a specific reply | Very high. The listener can ask if they understood the day correctly. Appa may confirm, clarify or leave it open. | Medium. Needs an explicit link to the delivered reply and handling for later corrections. | High. Connects the listener’s interpretation to the exact interrupted turn. |
+| 2. Editable day and time slots in private family phrases | High. Someone who types slowly could change a plan without retyping the entire sentence. | High. Extends the existing approved phrases and exact review. Each language needs its own wording. | Medium. Adds contextual editing to familiar shortcuts. |
+| 3. In-person conversation on one phone | High when a second device or connection is unavailable. Show only the chosen question and approved answer in large text. | Medium. Requires a reliable privacy boundary between public display and private editing. | Medium. Carries the question link into a face-to-face exchange. |
+
+## Stage 09B · Public Practice hosting decision
+
+**Ready for a manual Render Free demo, subject to a cardless Hobby workspace and a hosted smoke test.** See the [deployment steps](DEPLOY.md#public-practice-on-render-free) and [rollback procedure](DEPLOY.md#shut-down-roll-back-or-rotate). The local `main` and `origin/main` references both pointed to Stage 09A. Only documentation changed. No service, tunnel, billing, remote test, recording or Live request. Spending was ₹0.
+
+One [Render Web Service](https://render.com/docs/web-services) supports the existing [HTTP and WebSocket traffic](https://render.com/docs/websocket) on the same port. One process holds both seats and validates every send. Cloudflare's [Node HTTP adapter](https://developers.cloudflare.com/workers/runtime-apis/nodejs/http/) lacks the upgrade event, [Containers](https://developers.cloudflare.com/containers/platform/pricing/) cost money and the earlier protected tunnel requires an awake Mac and email verification.
+
+| Local verification | Observed result |
+| --- | --- |
+| Node 24.22.3, npm 11.5.1 | `npm run build` passed. In a temporary copy of tracked build inputs, `npm ci --include=dev` installed 262 packages from the offline cache. A production build with synthetic Render settings reproduced the three client files byte for byte. |
+| `npm test` | 209 passed in 13 files. Includes Render URL and binding, session and origin restrictions, hosted speech denial, interruptions, late results, consent and fixture failures. |
+| Compiled `npm start` behind a temporary HTTPS proxy on loopback | Practice-only startup. Both health responses matched. Incorrect Host, scheme, request origin and unauthorised transcription returned 403. The tested environment, server, reference audio and cloning paths returned 404. The HTML, JS and CSS contained none of 17 tested server, credential or provider markers. No tracked private file patterns matched. |
+| WebKit through the local HTTPS proxy | 25 passed across the first-use, room and Practice translation scenarios. Observed 32 successful WebSocket upgrades, zero polling and only create/join API requests from the browsers. Checked two independent browser contexts, private drafts, interrupted sends, revocation, reconnect, reload and a question outside the example. |
+
+The first HTTPS run passed 18 cases. Content Security Policy blocked the tests' injected inline stylesheet in seven enlarged-text checks. Temporary test copies set the root font size through the browser's style property and asserted a twofold increase. All 25 cases then passed under the same security policy. The repository tests and application were unchanged.
+
+**Language coverage.** ಕನ್ನಡ (`kn-IN`), മലയാളം (`ml-IN`) and English (`en-IN`) each covered the labelled walkthrough, editable replies and paired Practice. The room checks covered all nine preference pairs, all six translation directions with examples, mixed-language interruption and 200% text. Live recognition, suggestions, translation and synthetic voices remain unavailable to public visitors in all three languages.
+
+**Limits.** [Free hosting](https://render.com/docs/free) can sleep after 15 idle minutes and take about a minute to wake. Sleep, restarts and deploys lose in-memory rooms. Visitors can fill the 32 room slots or exhaust free hosting quotas. Public Practice has no Sarvam gateway or personal recording reader. Use fictional data and share only the base URL. HTTPS terminates at the host. Account eligibility, actual proxy headers, external WSS, cold starts, remote rollback and physical devices remain unverified. Before sharing, run the [signed-out and two-device checks](DEPLOY.md#two-window-smoke-test) on the assigned origin.
+
 ## Stage 09A · The conversation moved on
 
 **Local Practice · ₹0.** The old landing page led to room creation with a static example. Paired rooms already supported private replies tied to questions, interruption, Hold my turn, Correct Me, independent messages and deliberate review. The new landing page lets one visitor try those choices before opening a room. Create room, invitation links and returning sessions still work directly.

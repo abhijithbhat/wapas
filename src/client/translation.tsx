@@ -6,6 +6,8 @@ import { checks, needsTranslation, readingQuestion, translationFor, verified, ty
 import type { Profile, Purpose } from '../translation.ts'
 import { LanguageChoice } from './controls.tsx'
 import { copy } from './copy.ts'
+import { questionCopy } from './question-copy.ts'
+import { liveCopy } from './live-copy.ts'
 import { translationCopy } from './translation-copy.ts'
 
 type Local = { state: Turn; act: (action: Action) => void; disabled: boolean }
@@ -13,7 +15,8 @@ type Controls = Local & {
   purpose: Purpose
   live: boolean
   translation: TranslationPermission | undefined
-  translate: (purpose: Purpose) => void
+  hosted: boolean
+  translate: (purpose: Purpose, reading?: Language) => void
   composing: (value: boolean) => void
 }
 
@@ -124,7 +127,8 @@ export function TranslationPanel(props: Controls) {
   const reading = purpose === 'reading'
   const preview = reading ? state.reading : state.preview
   const source = reading ? question!.language : draft.language
-  const label = reading || live ? t[purpose] : t.written
+  const label = reading || (live && !props.hosted) ? t[purpose] : t.written
+  const hint = liveCopy[state.locale]
   const chosen = reading ? state.reading?.language : draft.spoken
   const language = chosen ?? source
   const request = translationFor(state, purpose)
@@ -139,9 +143,15 @@ export function TranslationPanel(props: Controls) {
       <span>{label}</span>
       <span>{!chosen && t.original + ' · '}<bdi lang={htmlLang(language)}>{languageInfo(language).label}</bdi></span>
     </button>
+    {!live && (open || (request && !preview?.text)) && <small>{hint.examples}</small>}
+    {reading && props.hosted && !enabled && <small>{hint.permission}</small>}
+    {open && reading && props.hosted && enabled && <small>{hint.read}</small>}
     {open && <LanguageButtons label={label} language={language} disabled={disabled}
       change={value => {
-        if (value !== chosen) act({ type: purpose, language: value })
+        if (value !== chosen) {
+          if (props.hosted && reading && enabled && value !== source) translate('reading', value)
+          else act({ type: purpose, language: value })
+        }
         setOpen(false)
         toggle.current?.focus()
       }} />}
@@ -149,12 +159,13 @@ export function TranslationPanel(props: Controls) {
     {request && <div className="stack translation-editor">
       <div>
         <strong>{reading ? t.note : t.preview} · <span lang={htmlLang(language)}>{languageInfo(language).label}</span></strong>
-        <small role="status">{!enabled && status === 'manual' && !preview?.text ? t.unavailable : t[status]}</small>
+        <small role="status">{props.hosted && enabled && status === 'manual' && !preview?.text ? t.translate
+          : !enabled && status === 'manual' && !preview?.text ? t.unavailable : t[status]}</small>
       </div>
       {enabled && !preview?.text && !pending && <>
         {live && <small>{t.share}</small>}
         <button disabled={disabled || state.reading?.origin === 'loading' || state.preview?.origin === 'loading'}
-          className="secondary" onClick={() => translate(purpose)}>{live ? t.translate : t.example}</button>
+          className="secondary" onClick={() => translate(purpose)}>{live ? props.hosted && status === 'unavailable' ? questionCopy[state.locale].retry : t.translate : t.example}</button>
       </>}
       <textarea lang={htmlLang(language)} aria-label={reading ? t.note : t.preview}
         maxLength={maxText} placeholder={t.manual} value={preview?.text ?? ''} readOnly={disabled}

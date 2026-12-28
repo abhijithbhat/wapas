@@ -6,6 +6,8 @@ import { copy } from './copy.ts'
 import { Arrow, InvitePanel, LanguageChoice } from './controls.tsx'
 import { Family, Participant } from './conversation.tsx'
 import { enter, launch, remember, useRoom } from './session.ts'
+import { Hosted } from './hosted.tsx'
+import { recordingCopy } from './recording-copy.ts'
 import { Playback } from './playback.ts'
 import { VoiceBar } from './personal.tsx'
 import './style.css'
@@ -18,7 +20,7 @@ function Room({ access, locale, end, player, header }: {
   player: Playback; header: (connected?: boolean) => React.ReactNode
 }) {
   const { local, online, busy, act, request, retry, failed, speak, speech, changePersonal, waiting,
-    changeHold, holdBusy, getIdeas, allowIdeas, translate, readCheck, allowTranslation, stopPlayback } =
+    changeHold, holdBusy, getIdeas, allowIdeas, translate, readCheck, allowTranslation, stopPlayback, stopLive } =
     useRoom(access, locale, finish, player)
   function finish(reason: Exit) {
     end(reason, local?.view.role === 'participant' && !!local.view.replies.length)
@@ -63,7 +65,7 @@ function Room({ access, locale, end, player, header }: {
   const textFallback = linked && local?.hadLive && !live
   const props = local && {
     t, state: local.state, act, request, busy, replies: local.view.replies, canSend: linked && !busy,
-    live, speak, speech, playing: local.view.playing,
+    live, hosted: live && !!local.view.liveUntil, speak, speech, playing: local.view.playing,
     holding: linked ? local.view.holding : null, changeHold, holdBusy,
     ideas: linked ? local.view.ideas : undefined, getIdeas, allowIdeas,
     translation: linked ? local.view.translation : undefined, translate, allowTranslation, readCheck, checks: local.view.checks,
@@ -82,6 +84,8 @@ function Room({ access, locale, end, player, header }: {
         </span>
         {!confirm && <button className="quiet" onClick={() => setConfirm(true)}>{leave}</button>}
       </div>
+      {online && <Hosted view={local.view} access={access} locale={locale} request={request}
+        busy={busy} stop={stopLive} />}
       {(textFallback || speech === 'failed') && <div className="notice">
         {textFallback && <p role="status">{t.fallback}</p>}
         {speech === 'failed' && <p role="alert">{family ? t.playFailed : t.voiceFailed}</p>}
@@ -92,6 +96,10 @@ function Room({ access, locale, end, player, header }: {
         <strong role="status">{t.playing}</strong>
         <button onClick={stopPlayback}>{t.stopAudio}</button>
         <small>{t.recall}</small>
+      </div>}
+      {live && family && local.view.replayId && <div className="row notice">
+        <button onClick={() => void player.play()}>{recordingCopy[locale].replay}</button>
+        <bdi lang={htmlLang(local.view.replies.at(-1)?.language)}>{local.view.replies.at(-1)?.text}</bdi>
       </div>}
       {confirm && <section className="panel stack" role="alert">
         <p>{t.confirmEnd}</p>
@@ -104,7 +112,7 @@ function Room({ access, locale, end, player, header }: {
       {family ? <Family {...props} player={player} waiting={waiting} connected={linked}
         recognition={local.view.recognition} /> : local.view.joined
         ? <Participant {...props} />
-        : <InvitePanel key={local.view.invite?.expiresAt} invite={local.view.invite} t={t}
+        : <InvitePanel live={!!local.view.pendingLive} key={local.view.invite?.expiresAt} invite={local.view.invite} t={t}
             available={online && !busy} change={command} />}
       {linked && local.view.operatorCode && <details className="operator">
         <summary>{t.operator}</summary>
@@ -129,7 +137,7 @@ function App() {
   useEffect(() => { document.documentElement.lang = htmlLang(locale) }, [locale])
   useEffect(() => {
     function readLink() {
-      if (location.hash.startsWith('#family=')) location.reload()
+      if (/^#(family|live)=/.test(location.hash)) location.reload()
     }
     window.addEventListener('hashchange', readLink)
     return () => window.removeEventListener('hashchange', readLink)
@@ -196,7 +204,7 @@ function App() {
         <div className="welcome">
           <h1>{t.joinTitle}</h1>
           <p>{t.joinHelp}</p>
-          {localOperator && <label className="listen">
+          {(localOperator || page.liveInvite) && <label className="listen">
             <input type="checkbox" checked={listen} disabled={working} onChange={e => setListen(e.target.checked)} />
             <span>{t.listen}</span>
           </label>}

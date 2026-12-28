@@ -6,6 +6,8 @@ import { at, type Ticket } from '../src/room.ts'
 import type { Access, ClientEvents, ServerEvents, Snapshot } from '../src/protocol.ts'
 import { inviteLifetime, practice } from '../src/server/practice.ts'
 import { roomLifetime } from '../src/server/guard.ts'
+import { hostedLive } from '../src/server/hosted-live.ts'
+import { serverSettings } from '../src/server/hosting.ts'
 import { Gateway, liveLifetime } from '../src/server/gateway.ts'
 import { deferred, ownerFixture, success, wav } from './wav.ts'
 import { chat, prism } from './ideas.ts'
@@ -16,12 +18,16 @@ const snapshot = (socket: Client) => new Promise<Snapshot>(resolve => socket.onc
 const ended = (socket: Client) => new Promise<string>(resolve => socket.once('ended', resolve))
 
 async function setup({ onTestFinished }: TestContext, send?: typeof fetch,
-  readKey = (): string | undefined => 'fixture', read?: () => Buffer) {
+  readKey = (): string | undefined => 'fixture', read?: () => Buffer, hosted = false) {
   let time = 0
   const app = express()
   const http = createServer(app)
-  const gateway = send && new Gateway(readKey, send, () => time)
-  const { io: server, operator } = practice(app, http, () => time, gateway, undefined, read)
+  const url = 'https://fixture.onrender.com'
+  const env = { RENDER: 'true', RENDER_EXTERNAL_URL: url, NODE_ENV: 'production', WAPAS_HOSTED_LIVE: url,
+    WAPAS_OWNER_TOKEN: 'a'.repeat(64), SARVAM_API_KEY: 'fixture' }
+  const host = hosted && send ? hostedLive(serverSettings(env, false), env, send, () => time) : undefined
+  const gateway = send && !host ? new Gateway(readKey, send, () => time) : undefined
+  const { io: server, operator } = practice(app, http, () => time, gateway, undefined, read, false, host)
   const clients: Client[] = []
   onTestFinished(async () => {
     for (const client of clients) client.disconnect()
@@ -34,9 +40,9 @@ async function setup({ onTestFinished }: TestContext, send?: typeof fetch,
   const address = http.address()
   if (!address || typeof address === 'string') throw new Error('Missing local port')
   const origin = 'http://127.0.0.1:' + address.port
-  function post(path: string, body: object, from = origin) {
+  function post(path: string, body: object, from = origin, authorization = '') {
     return fetch(origin + '/api/' + path, {
-      method: 'POST', headers: { 'content-type': 'application/json', origin: from }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'content-type': 'application/json', origin: from, authorization }, body: JSON.stringify(body),
     })
   }
   function connect(session: string, from = origin) {
@@ -1038,4 +1044,122 @@ test('only the original speaker can confirm a reviewed interpretation in the cur
   advance(roomLifetime)
   participant.emit('respond', now, () => {})
   expect(await expired).toBe('expired')
+})
+
+const ownerAuth = 'Bearer ' + 'a'.repeat(64)
+async function authorizeRoom(ctx: TestContext) {
+  const send = vi.fn<typeof fetch>(async () => Response.json({ source_language_code: 'hi-IN', translated_text: 'నేను రేపు వస్తున్నాను.' }))
+  const server = await setup(ctx, send, undefined, undefined, true)
+  const { participant, invite, access, initial, post, operator } = server
+  expect(initial.canInviteLive).toBe(true)
+  expect(operator('status')).toBe('Practice only')
+  const body = { session: access.session, invite }
+  const prepare = (authorization: string, origin?: string) => post('live/invite', body, origin, authorization)
+  for (const bad of ['', 'Bearer ' + invite, 'Bearer ' + 'e'.repeat(64)]) expect((await prepare(bad)).status).toBe(403)
+  expect((await prepare(ownerAuth, 'https://untrusted.example')).status).toBe(403)
+  const pending = snapshot(participant)
+  expect((await prepare(ownerAuth)).status).toBe(204)
+  const view = await pending
+  expect(view.pendingLive?.expiresAt).toBe(inviteLifetime)
+  expect(view.live).toBe(false)
+  expect((await prepare(ownerAuth)).status).toBe(403)
+  expect((await post('join', { invite, playback: true })).status).toBe(410)
+  return { ...server, liveToken: view.invite!.token, send }
+}
+
+async function liveRoom(ctx: TestContext) {
+  const server = await authorizeRoom(ctx)
+  const { liveToken: invite, post, connect, participant } = server
+  const body = { invite, playback: true }
+  const grant = await (await post('join', body)).json()
+  const family = connect(grant.session)
+  const view = await snapshot(family)
+  const code = view.pendingLive!.code!
+  const event = { code, verified: true } as const
+  expect(code).toMatch(/^\d{6}$/)
+  expect(view.live).toBe(false)
+  expect((await post('join', body)).status).toBe(410)
+  expect(await family.emitWithAck('activateLive', event)).toBe(false)
+  expect(await participant.emitWithAck('activateLive', { code: '000000', verified: true })).toBe(false)
+  const familyState = snapshot(family)
+  const ownerState = snapshot(participant)
+  expect(await participant.emitWithAck('activateLive', event)).toBe(true)
+  const owner = await ownerState
+  const listener = await familyState
+  expect(owner.live && listener.live).toBe(true)
+  expect(owner.usage?.attempts).toBe(0)
+  expect(listener.usage).toBeUndefined()
+  expect(owner.recognition).toBeUndefined()
+  expect(listener.recognition).toBeTruthy()
+  expect(listener.translation?.allowed).toBe(false)
+  expect(listener.ideas?.allowed).toBe(false)
+  expect(owner.personal).toBeUndefined()
+  expect(owner.operatorCode).toBeNull()
+  expect(JSON.stringify([owner, listener])).not.toMatch(/fixture|a{64}/)
+  expect(await participant.emitWithAck('activateLive', event)).toBe(false)
+  return { ...server, event, family, listener, owner, familySession: grant.session as string }
+}
+
+test('hosted owner check, single-use invite, role-specific permissions and stale duplicate spend prevention', async ctx => {
+  const { participant, listener, family, send, event } = await liveRoom(ctx)
+  const allowed = snapshot(participant)
+  await family.emitWithAck('allowTranslation', { grant: listener.translation!.grant, allowed: true })
+  const { translation } = await allowed
+  const began = snapshot(participant)
+  await family.emitWithAck('input', { ...at(listener.room), type: 'inputStarted' })
+  const started = await began
+  const asked = snapshot(participant)
+  await family.emitWithAck('input', { ...at(started.room), type: 'confirmed', text: 'मैं कल आ रही हूँ।', language: 'hi-IN' })
+  const { room } = await asked
+  const question = room.questions[0]!
+  const reading = { ...at(room), questionId: question.id, revision: question.revision,
+    grant: translation!.grant, target: 'te-IN', purpose: 'reading', attempt: 1 } as const
+  expect(await family.emitWithAck('translate', reading)).toBeNull()
+  expect(await participant.emitWithAck('translate', reading)).toBe('నేను రేపు వస్తున్నాను.')
+  expect(await participant.emitWithAck('translate', reading)).toBeNull()
+  expect(await participant.emitWithAck('replay', question.id)).toBe(false)
+  expect(await family.emitWithAck('replay', question.id)).toBe(false)
+  expect(await family.emitWithAck('stopLive')).toBe(true)
+  expect(await participant.emitWithAck('translate', { ...reading, attempt: 2 })).toBeNull()
+  expect(await participant.emitWithAck('activateLive', event)).toBe(false)
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+test('hosted expiry and a declined invite fail closed without provider access', async ctx => {
+  const first = await authorizeRoom(ctx)
+  first.advance(inviteLifetime)
+  expect((await first.post('join', { invite: first.liveToken, playback: true })).status).toBe(410)
+  const other = await authorizeRoom(ctx)
+  const family = other.connect((await (await other.post('join', { invite: other.liveToken })).json()).session)
+  const view = await snapshot(family)
+  expect(view.pendingLive).toBeUndefined()
+  expect(view.live).toBe(false)
+  const live = await liveRoom(ctx)
+  live.advance(liveLifetime)
+  const off = snapshot(live.family)
+  expect(await live.participant.emitWithAck('activateLive', live.event)).toBe(false)
+  expect((await off).live).toBe(false)
+  live.advance(roomLifetime)
+  const closed = ended(live.family)
+  await live.post('rooms', {})
+  expect(await closed).toBe('expired')
+  for (const server of [first, other, live]) expect(server.send).not.toHaveBeenCalled()
+})
+
+test('a disconnected or restarted hosted room cannot restore an invitation, session or authorization', async ctx => {
+  const live = await liveRoom(ctx)
+  const offline = snapshot(live.participant)
+  live.family.disconnect()
+  expect((await offline).live).toBe(false)
+  const resumed = await snapshot(live.connect(live.familySession))
+  expect(resumed.recognition).toBeUndefined()
+  expect(await live.participant.emitWithAck('activateLive', live.event)).toBe(false)
+  const fresh = await setup(ctx, live.send, undefined, undefined, true)
+  expect(await ended(fresh.connect(live.access.session))).toBe('expired')
+  expect(await ended(fresh.connect(live.familySession))).toBe('expired')
+  expect((await fresh.post('join', { invite: live.liveToken })).status).toBe(410)
+  expect(await fresh.participant.emitWithAck('activateLive', live.event)).toBe(false)
+  expect((await fresh.post('live/invite', { session: fresh.access.session, invite: fresh.invite })).status).toBe(403)
+  expect(fresh.initial.live).toBe(false)
+  expect(live.send).not.toHaveBeenCalled()
 })

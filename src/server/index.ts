@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import express, { type ErrorRequestHandler } from 'express'
 import { serverSettings, trustedHost } from './hosting.ts'
 import { practice } from './practice.ts'
+import { hostedLive } from './hosted-live.ts'
 import { Gateway } from './gateway.ts'
 import { thresholds } from './prism.ts'
 import { readOwnerReference } from './personal.ts'
@@ -32,7 +33,7 @@ app.use((req, res, next) => {
 const local = !origin && host === '127.0.0.1' && process.stdin.isTTY
 const gateway = local ? new Gateway(() => readKey(dev), fetch, Date.now, thresholds(process.env)) : undefined
 const reference = local && process.env.WAPAS_PERSONAL_VOICE === '1' ? readOwnerReference : undefined
-const { operator } = practice(app, http, Date.now, gateway, site, reference)
+const { operator } = practice(app, http, Date.now, gateway, site, reference, false, hostedLive(site, process.env, fetch))
 
 if (dev) {
   // Keep the API private inside this process. Only Vite's origin is opened by the browser.
@@ -64,7 +65,7 @@ if (dev) {
   app.use(fail)
   http.listen(port, host)
 }
-console.log(origin ? 'Wapas · HTTPS Practice only' : 'Wapas · Practice · http://' + host + ':' + port)
+console.log(origin ? 'Wapas · HTTPS · Practice by default' : 'Wapas · Practice · http://' + host + ':' + port)
 if (local) {
   const terminal = createInterface({ input: process.stdin, terminal: false })
   terminal.on('line', line => {

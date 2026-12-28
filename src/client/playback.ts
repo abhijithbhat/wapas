@@ -11,6 +11,7 @@ type Pending = {
   pcm: ArrayBuffer
   display: (ticket: Ticket | null) => void
   onFailure: () => void
+  replay?: boolean
   checking: boolean
 }
 
@@ -43,18 +44,30 @@ export class Playback {
     this.stop()
   }
 
-  stop(id?: string) {
+  pause(id: string) {
     const job = this.#pending
-    if (!job || (id && job.ticket.sendId !== id)) return
-    this.#pending = null
-    new Uint8Array(job.pcm).fill(0)
-    this.#receiver?.finish(job.ticket, false)
+    if (!job || job.ticket.sendId !== id || (job.replay && !this.#source)) return
+    job.replay = true
+    job.checking = false
+    this.#silence()
+  }
+
+  #silence() {
     if (this.#source) {
       this.#source.onended = null
       this.#source.stop()
       this.#source.disconnect()
       this.#source = null
     }
+  }
+
+  stop(id?: string) {
+    const job = this.#pending
+    if (!job || (id && job.ticket.sendId !== id)) return
+    this.#pending = null
+    new Uint8Array(job.pcm).fill(0)
+    this.#receiver?.finish(job.ticket, false)
+    this.#silence()
     job.display(null)
   }
 
@@ -89,10 +102,10 @@ export class Playback {
       }
       if (job !== this.#pending) return
       if (context.state !== 'running' || !peer.connected) throw new Error()
-      const allowed = await peer.timeout(4000).volatile.emitWithAck('play', ticket.sendId)
+      const allowed = await peer.timeout(4000).volatile.emitWithAck(job.replay ? 'replay' : 'play', ticket.sendId)
       if (job !== this.#pending) return
       if (!peer.connected || context.state !== 'running' ||
-          !this.#receiver?.finish(ticket, allowed === true)) throw new Error()
+          (job.replay ? allowed !== true : !this.#receiver?.finish(ticket, allowed === true))) throw new Error()
       const buffer = context.createBuffer(1, pcm.byteLength / 2, sampleRate)
       const data = new DataView(pcm)
       const channel = buffer.getChannelData(0)
@@ -102,7 +115,8 @@ export class Playback {
       source.connect(context.destination)
       source.onended = () => {
         if (job !== this.#pending) return
-        this.stop()
+        if (ticket.voice === 'personal') this.stop()
+        else this.pause(ticket.sendId)
         if (peer.connected) peer.emit('playback', ticket.sendId, 'finished')
       }
       source.start()

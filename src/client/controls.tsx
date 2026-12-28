@@ -31,7 +31,8 @@ export function Arrow() {
   </svg>
 }
 
-export function InvitePanel({ invite, t, available, change }: {
+export function InvitePanel({ invite, t, available, change, live }: {
+  live?: boolean
   invite: Invite | null; t: Words; available: boolean; change: (command: 'invite' | 'revoke') => void
 }) {
   const [status, setStatus] = useState<'copied' | 'manual' | null>(null)
@@ -47,7 +48,7 @@ export function InvitePanel({ invite, t, available, change }: {
     <button disabled={!available} onClick={() => change('invite')}>{t.renew}</button>
   </section>
 
-  const link = location.origin + '/#family=' + invite.token
+  const link = location.origin + (live ? '/#live=' : '/#family=') + invite.token
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   async function copyLink() {
     try {

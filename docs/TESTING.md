@@ -1,3 +1,19 @@
+# Stage 11A · Hosted Live fixtures
+
+**Reported by the owner on the public Practice deployment.** Recording offered a sample instead of a transcript. A custom Hindi message did not translate on choosing Telugu. Rooms delivered text only. No recording or account data was collected. [Root causes and audit](STATUS.md#stage-11a--controlled-hosted-live).
+
+**Local simulations.** [Browser checks](../e2e/hosted-live.pw.ts) run the compiled client in two independent contexts against a loopback server with an injected Render configuration. The microphone uses a synthetic signal. A substitute returns scripted JSON and silent PCM. The checks inspect requests, state changes, playback events and delivery. They cannot establish accuracy, pronunciation, intelligibility, real spend, or actual Render connectivity.
+
+| Check | Expected and observed |
+| --- | --- |
+| Reported case and a different question | Hindi arrival and book prompts used automatic then manual language selection. Only the asking tab received the editable transcript. The corrected question reached the other device only after Send. Direct Hindi → Telugu reading kept the Hindi source visible. |
+| Outgoing words | Typed Kannada → Hindi. Re-selecting the stock speaker kept the editable preview and invalidated review. The edited and approved Hindi, selected Kavya ID and language reached the Bulbul fixture. Play, Stop and Replay produced one delivery per question and no extra provider call. Two cycles made eight fixture requests. Starting another question removed Replay. |
+| Failure and cancellation | Cancelled recognition and interrupted reading did not surface late data. A bad target script showed Unavailable and Retry on the original question. A 503 ended Live. Stopping during synthesis prevented the late clip, preserved the draft and allowed deliberate text delivery. No service failure substituted an example. |
+| Authorisation | [HTTP and socket checks](../tests/practice.test.ts) rejected missing and incorrect owner credentials, wrong origin, old or consumed invitations, unverified codes, family activation, wrong-role translation and duplicate attempts. Decline stayed in Practice. Disconnect, expiry and fresh server instances could not restore a prior grant. [Origin checks](../tests/hosting.test.ts) cover the TLS proxy assumptions separately. |
+| Spending | [Meter checks](../tests/hosted-live.test.ts) rejected simultaneous dispatch, extra calls beyond a shared rate and session cap, and a fourth grant in a process. A failed attempt still used a reservation. No provider, personal voice or billing system was contacted. |
+
+The first two-question test expected automatic selection. Wapas correctly required **Reply to this**. The test now deliberately chooses the intended question. A separate test exposed a translated Retry control labelled Reconnect. The button now uses the recording workflow's localised Retry wording. The [owner script](DEPLOY.md#4-verify-with-consent-and-monitor) is unexecuted. There was no new human language or real-device evaluation.
+
 # Stage 10D · Multilingual Practice
 
 [Language and voice matrix](../README.md#language-capabilities) · [Local configuration](../src/languages.ts) · [Practice phrases](../src/local-examples.ts)

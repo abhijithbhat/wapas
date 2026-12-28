@@ -493,3 +493,10 @@ button.jump { text-decoration: underline; text-underline-offset: .2em; color: va
 }
 .comparison p { white-space: pre-wrap; font-size: 1.18rem; }
 .shortcuts .choices { margin-top: .4rem; }
+
+/* Let the status move as one unit, including its connection dot. */
+.in-room .presence { white-space: nowrap; width: max-content; flex: none; }
+header.in-room { flex-wrap: wrap; }
+.operator input[type="password"] { display: block; width: 100%; min-height: 48px; font: inherit; }
+.live-panel code { display: inline-block; letter-spacing: .12em; font-size: 1.2em; }
+.live-panel .row { flex-wrap: wrap; }

@@ -8,11 +8,13 @@ A daughter asks if she should visit on Sunday. Her father starts typing “Yes.�
 
 Wapas is an assistive communication prototype for adults who can read and tap but cannot rely on speech. **Every reply stays with the question it answers.** When a new question starts, Wapas pauses sending and keeps the earlier draft. The participant can finish it, answer the new question separately or stay silent.
 
-[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Private HTTPS demo](docs/DEPLOY.md) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Languages and family phrases](docs/TRANSLATION.md)
+[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Render setup](docs/DEPLOY.md#stage-11a-on-the-existing-render-service) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Languages and family phrases](docs/TRANSLATION.md)
 
 ## What works today
 
 **Try replying as Appa.** In the one-device Practice example, choose the Kannada reply, keep it with Sunday, check the exact words and send. Tap **Play** on the daughter’s screen to hear [one prerecorded Sarvam stock reply](docs/PRACTICE-AUDIO.md). Monday stays open. She can check her understanding, and Appa can clarify or leave it unanswered.
+
+**Stage 11A adds [owner-authorised Live on Render](docs/DEPLOY.md#stage-11a-on-the-existing-render-service).** The owner creates a fresh private invitation, checks the pair and the available credit balance, then activates one room for at most five minutes. The asking device can request an editable Saaras transcript and allow private reading translations. The replying device can translate, edit, approve and send text or use a selected Bulbul stock voice. Both can stop Live. [Scope and fixture evidence](docs/STATUS.md#stage-11a--controlled-hosted-live) are local. The public deployment has not been changed by this work.
 
 **Practice is the default.** Create a temporary room, share a single-use family invitation and exchange typed questions and replies. Private drafts survive interruptions, cancellations and corrections in the open tab. Practice needs no key, microphone or paid service.
 
@@ -30,7 +32,7 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 08 puts the conversation first.** Use **Write a reply** to reach the draft and **Review** to check the outgoing words. Neither action sends anything. **Hide drafts** covers the private workspace when the phones are side by side. **Show drafts** brings it back. For a voice reply, the family member selects **Play** each time.
 
-**Stage 09 prepares HTTPS Practice.** On the family screen, open **ಅಭ್ಯಾಸದ ಪ್ರಶ್ನೆಗಳು**, **പരിശീലന ചോദ്യങ്ങൾ** or **Practice questions**. Pick Sunday or Monday, edit the example and choose **Send question**. The other screen can draft, review and send an answer independently. See the [no-card demo guide](docs/DEPLOY.md) for the private Cloudflare option, the public Render alternative and shutdown steps. Live stays local.
+**Stage 09 prepares HTTPS Practice.** On the family screen, open **ಅಭ್ಯಾಸದ ಪ್ರಶ್ನೆಗಳು**, **പരിശീലന ചോദ്യങ്ങൾ** or **Practice questions**. Pick Sunday or Monday, edit the example and choose **Send question**. The other screen can draft, review and send an answer independently. See the [no-card demo guide](docs/DEPLOY.md) for the private Cloudflare option, the public Render alternative and shutdown steps. Public visitors stay in Practice.
 
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
@@ -80,7 +82,7 @@ npm start
 
 Both modes use port 3000 by default. Set `PORT` to change it. For plain loopback HTTP leave `NODE_ENV`, `WAPAS_ORIGIN` and `RENDER` unset. Hosted production requires an exact HTTPS origin and a TLS proxy. Check `/healthz` for a minimal process health response.
 
-For speech, follow the [owner-only three-reply check](docs/SMOKE.md). Live requires an interactive loopback server and a verified five-credit allowance. The server reads `SARVAM_API_KEY` from its environment or, in development, the private root `.env.local`. The [example](.env.example) has a blank value. A key alone cannot activate Live. Type `off` in the running terminal to stop.
+For speech, follow the [owner-only three-reply check](docs/SMOKE.md). Local Live requires an interactive loopback server and a verified five-credit allowance. The server reads `SARVAM_API_KEY` from its environment or, in development, the private root `.env.local`. The [example](.env.example) has a blank value. A key alone cannot activate Live. Type `off` in the running terminal to stop.
 
 ## Try the Sunday test
 
@@ -110,7 +112,7 @@ Choose **Open family view**. On the family tab use **New question** and **Confir
 
 On a trusted Wi-Fi network, stop the local server and run `npm run build`, then `HOST=0.0.0.0 npm start` in a macOS or Linux shell. Open the computer’s LAN address on port 3000 in the participant browser. Scan the locally generated QR code on the family phone or share the plain link. A loopback address works only on the device running the server.
 
-The local server uses plain HTTP. Use synthetic examples and keep the port off the public internet. Use typing on a phone connected over the LAN. Microphone capture needs localhost on the same device or a secure HTTPS context. Live is available only on the operator's loopback server.
+The local server uses plain HTTP. Use synthetic examples and keep the port off the public internet. Use typing on a phone connected over the LAN. Microphone capture needs localhost on the same device or a secure HTTPS context. LAN mode is Practice only. [Owner-authorised Render Live](docs/DEPLOY.md#stage-11a-on-the-existing-render-service) has a separate HTTPS gate.
 
 </details>
 
@@ -128,9 +130,9 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 ### Privacy and control
 
-- The family never receives a private draft. **Send text** stays available without Sarvam. In Live, **Translate** sends the selected words and language codes to Sarvam. **Speak** separately sends the approved words for speech. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
+- The family never receives a private draft. **Send text** stays available without Sarvam. In Live, **Translate** sends the selected words and language codes to Sarvam. In an authorised Render room, choosing a different **Read question in** language does this directly after family permission. **Speak** separately sends the approved words for speech. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
 - With family transcription enabled, **Transcribe** sends only the reviewed clip and language choice through the server to Sarvam. Only the family tab gets the unconfirmed transcript. Neither audio nor unconfirmed text is included in room history or reconnect messages.
-- Only the opted-in family tab receives spoken reply audio. Each new reply waits for **Play**, even if the device played a previous reply. Starting a question stops pending or active audio. Words already heard cannot be retracted. Reconnecting can recover the labelled text without replaying audio.
+- Only the opted-in family tab receives spoken reply audio. Each new reply waits for **Play**, even if the device played a previous reply. Starting a question stops pending or active audio. Words already heard cannot be retracted. Hosted stock replies can be replayed locally for up to 30 seconds after first playback finishes or stops, with fresh server permission. Reconnecting can recover the labelled text without replaying audio.
 - **Play private check** uses a fixed line and plays only for the owner. A separate [consent gate](src/server/consent.ts) binds the reference to one session. Revoke clears the local reference and stops playback. The owner controls the original file. Provider deletion is unverified.
 - The family invitation expires within five minutes and can be revoked before use. Share it privately. The first person to redeem it gets the family role.
 - A connection loss keeps drafts editable in the open tab. Reconnecting never sends them automatically. A full reload can restore the session but loses unsent drafts.

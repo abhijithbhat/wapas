@@ -12,14 +12,12 @@ import { translate, translationBody } from './translate.ts'
 import type { Translation } from '../translation.ts'
 
 export const liveLifetime = 5 * 60_000
-const maxCalls = 5
-const creditCeiling = 5
 const creditsPerThousand = 2
 const timeout = 10_000
 
 type Grant = { roomId: string; expires: number; key: string }
 
-// One process-wide lease. Only the terminal can grant it. Stopping or changing
+// One lease per operator budget. Stopping or changing
 // rooms never restores a reservation, even if the response was lost.
 export class Gateway {
   #readKey: () => string | undefined
@@ -34,7 +32,13 @@ export class Gateway {
   #limits: Thresholds
   #ideas = { prism: 0, drafts: 0, accepted: 0, neutral: 0, unavailable: 0 }
 
-  constructor(readKey: () => string | undefined, send: typeof fetch, now = Date.now, limits = defaults) {
+  #limit: number
+  #reserve: (() => boolean) | undefined
+
+  constructor(readKey: () => string | undefined, send: typeof fetch, now = Date.now, limits = defaults,
+    hosted?: { limit: 10; reserve: () => boolean }) {
+    this.#limit = hosted?.limit ?? 5
+    this.#reserve = hosted?.reserve
     this.#readKey = readKey
     this.#send = send
     this.#now = now
@@ -46,7 +50,7 @@ export class Gateway {
   }
 
   get depleted() {
-    return this.#attempts >= maxCalls || this.#reserved >= creditCeiling
+    return this.#attempts >= this.#limit || this.#reserved >= this.#limit
   }
 
   get busy() {
@@ -61,7 +65,7 @@ export class Gateway {
     const bytes = Buffer.byteLength(request.input)
     const reserve = Math.ceil(bytes * creditsPerThousand / 1000)
     // Leave room for a separate Speak. Never retry via another language.
-    if (this.#attempts + 1 >= maxCalls || this.#reserved + reserve >= creditCeiling) return null
+    if (this.#attempts + 1 >= this.#limit || this.#reserved + reserve >= this.#limit) return null
     return this.#run(roomId, cancelled, bytes, reserve, (key, signal) =>
       translate(this.#send, key, request, body, signal), false, 6000)
   }
@@ -82,7 +86,7 @@ export class Gateway {
     if (!hint) return neutral()
     // Don't spend the last available Speak on a suggestion or exhaust the
     // lease between validating a batch and showing it to the participant.
-    if (this.#attempts + 2 >= maxCalls || this.#reserved + 2 >= creditCeiling) return unavailable()
+    if (this.#attempts + 2 >= this.#limit || this.#reserved + 2 >= this.#limit) return unavailable()
     const bytes = Buffer.byteLength(question)
     const form = await this.#run(roomId, cancelled, bytes, 1, (key, signal) => {
       this.#ideas.prism++
@@ -104,7 +108,7 @@ export class Gateway {
   }
 
   enable(roomId: string, confirmation: string) {
-    if (confirmation !== 'verified-5' || !roomId || this.busy || this.depleted) return false
+    if (confirmation !== 'verified-' + this.#limit || !roomId || this.busy || this.depleted) return false
     try {
       const key = this.#readKey()
       if (!key || !/^[!-~]{1,512}$/.test(key)) return false
@@ -122,7 +126,7 @@ export class Gateway {
     this.#pending?.abort()
   }
 
-  async recognize(roomId: string, wav: Buffer, language: Language, cancelled: AbortSignal) {
+  async recognize(roomId: string, wav: Buffer, language: Language | 'unknown', cancelled: AbortSignal) {
     const file = questionFile(wav, language)
     if (!file) return null
     // At most 15 seconds. Reserve a full credit per attempt, including cancellations.
@@ -145,13 +149,14 @@ export class Gateway {
     run: (key: string, signal: AbortSignal) => Promise<T>, reference = false, deadline = timeout): Promise<T | null> {
     const grant = this.#grant
     if (!grant || !this.live(roomId) || this.depleted || this.#pending || cancelled.aborted ||
-        !(reserve > 0 && this.#reserved + reserve <= creditCeiling)) return null
+        !(reserve > 0 && this.#reserved + reserve <= this.#limit)) return null
     if (reference) {
       const now = this.#now()
       this.#cloneStarts = this.#cloneStarts.filter(at => now - at < 2000)
       if (this.#cloneStarts.length >= 2) return null
       this.#cloneStarts.push(now)
     }
+    if (this.#reserve && !this.#reserve()) return null
     this.#attempts++
     this.#reserved += reserve
     this.#bytes += bytes

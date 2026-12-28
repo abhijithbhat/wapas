@@ -82,7 +82,7 @@ export type Action =
   | { type: 'manual'; purpose: Purpose; text: string }
   | { type: 'check'; item: Check; checked: boolean }
   | { type: 'translationAccess' }
-  | { type: 'voice'; voice: string }
+  | { type: 'voice'; voice: string; keepWords?: boolean }
   | { type: 'suggestions'; key: Binding; options: readonly string[]; status?: Turn['ideaStatus'] }
   | { type: 'approve' }
 
@@ -437,6 +437,11 @@ export function turn(state: Turn, action: Action): Turn {
         if (entry.text && key !== id && (key === state.message?.id || id === state.message?.id)) continue
         const voice = preferredVoice(entry.spoken ?? entry.language, next.voices)
         if (entry.voice !== voice) drafts.set(key, { ...entry, voice })
+      }
+      // Keep the editable words when choosing stock speech before approval.
+      // All review checks, outstanding work and approvals still expire.
+      if (action.keepWords && !state.approval && state.preview?.text && stockVoice(language, action.voice)) {
+        return { ...next, drafts, preview: state.preview }
       }
     }
   }

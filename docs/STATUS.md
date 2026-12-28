@@ -1,5 +1,55 @@
 # Wapas status
 
+## Stage 11A · Controlled hosted Live
+
+**Local implementation ready for a supervised Render trial.** The existing deployment is unchanged. No credentials were read from the owner's account, no provider requests or billing changes were made, and no Git staging, commits, push, publishing or deployment took place. [Owner setup, limits, verification and rollback](DEPLOY.md#stage-11a-on-the-existing-render-service).
+
+### Diagnosis
+
+The owner reported successful recording followed by **Use example**, a custom Hindi question offering a Practice translation in Telugu, and no custom spoken response. All three came from the same hosting boundary. Previously the [entry point](../src/server/index.ts) constructed a gateway only on loopback with a terminal. The family recorder had no upload grant, the [translation handler](../src/client/session.ts) selected a finite local phrase table, and the paired room had no speech lease or family playback consent on Render. Recording support alone never enabled Saaras. The Kannada storytelling audio is a separate approved recording. These are owner observations and code findings. No fresh production traffic was generated.
+
+### Practice and hosted Live audit
+
+| Feature | Public Practice | Owner-authorised Live room |
+| --- | --- | --- |
+| Microphone and Saaras | Hold or tap, review locally and optionally insert clearly marked sample text. No transcription. | Family chooses Transcribe after reviewing. [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) receives a validated 16 kHz mono WAV up to 15 seconds. Only that tab receives the editable result. Sending or correcting is separate. |
+| Language detection | Local script and word clues for reply drafts. Manual selections win. | Same, with hints for new typed family questions. Speech uses `unknown` for detection or an explicit language. Unsupported detections fail closed. Check the displayed language, especially for Hindi and Marathi. |
+| Read question in | Fixed fictional examples and manual notes. No custom provider translation. | Family permission required. Selecting a different language explicitly requests [Sarvam Translate v1](https://docs.sarvam.ai/api-reference/text/translate-text) on the actual confirmed revision. Original, private reading, loading, correction, retry and original-language controls remain available. |
+| Send in | Editable examples or manual wording. | Translate the actual private draft on demand. Compare originals, edit or discard, choose speaker and approve exact words. Same-language sends bypass translation. No pivot language. [Direct Indic translation guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-processing/translation). |
+| Quick replies, Prism and 105B | Local examples and editable neutral controls. | Neutral choices stay local. With separate family consent, an explicit request can call [Prism](https://docs.sarvam.ai/api-reference/decisions/systemone) on an eligible latest question, then [105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) only for a sufficiently clear, supported plan. Validation may discard all options. No automatic send. |
+| Speech and stock voice | Rooms deliver text. Guided demo plays the single matching prerecorded Kannada reply on Play. | [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) uses the exact approved words and [selected stock ID](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices). Play requires a fresh server check. Stop silences remaining audio. Replay reuses the local clip for up to 30 seconds after the first finish or stop, with a fresh validity check and no new delivery or synthesis. |
+| Hold My Turn, Correct Me, listener confirmation and independent messages | Real two-seat state transitions with earlier-question binding, opt-in checks, explicit decisions, private drafts and no implicit agreement. | Same controls. Incoming input aborts stale work and invalidates queued playback. An already heard word cannot be recalled. Corrections preserve the original record. |
+| Family phrases | Optional, human-approved local profiles. | Same. No automatic relationship inference, cloud phrase store or provider training workflow. |
+| Personal speech and Content Studio | Neither is enabled. | Neither is enabled. [Content Studio](https://docs.sarvam.ai/creative/studio-overview) is a separate Sarvam workspace. The existing consent-gated local adapter uses the voice cloning API. There is no Studio client or Studio output in Wapas. |
+
+The eleven [configured languages](../README.md#language-capabilities) retain the same provider contract coverage. Messages and translation candidates are limited to 1,000 UTF-16 units. Stock speech is limited to 80 code points and 240 UTF-8 bytes. The server checks language, generation, revision, permissions, attempt order and active seats. The public story and normal room links stay in Practice. The new copy explains both limits and the Connected badge stays on one line.
+
+### Authorisation and residual risk
+
+[Hosted configuration](../src/server/hosted-live.ts) checks production Render settings, an exact hostname, a separate owner credential and a server-side key. The current connected creator trades an unused Practice invitation for a single-use Live invitation. Neither that link nor the six-digit comparison alone enables spending. Family playback opt-in, pairing and a separate owner confirmation are required. The password field clears on submission. The owner token is never put in a link, socket event or browser storage by Wapas. Only short-lived room access and the existing preferences may persist in the browser.
+
+A five-minute grant shares ten attempts and ten estimated credits across the pair. One request runs at a time. Six starts per ten seconds and three grants per process limit aggregate use. Only the owner's screen shows the estimated reservations. See [rates, assumptions and shutdown](DEPLOY.md#spending-and-recovery). These limits do not measure the account balance. The owner must check and reconcile Indus each time. Restarting destroys the room and needs fresh authentication. There is no cross-process ledger, protection against other applications spending the same credits or guarantee of uptime on Free. A leaked invitation can take a seat. A leaked owner token must be rotated immediately. The server and Sarvam can process authorised content. No end-to-end encryption or provider deletion claim.
+
+### Verification and next manual check
+
+| Command or check | Result |
+| --- | --- |
+| `npm test` | 619 passed across 17 files. Includes authorisation, session isolation, cancellation, expiry, rates, restart, provider substitutes and the existing multilingual suite. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` | 251 passed with two-context room checks, the three new hosted scenarios, all 121 display pairs in the existing Practice suite and the original recording experience. |
+| Chrome with the filter below | 30 passed. The Chrome worker processes hung during shutdown after all results and were stopped. The reporter exited successfully. A separate one-worker Chrome run completed all three hosted cases normally. |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- e2e/first-use.pw.ts e2e/hosted-live.pw.ts --workers=2` | 35 passed again after updating the first-use explanations in all eleven locales. |
+| `npm run lint`, `npm run typecheck`, `npm run build`, `git diff --check` | Passed. Vite warns about the 857.52 kB JavaScript chunk (229.11 kB gzip). The four client artifacts had no API key or owner variable names, provider URL, subscription header or cloning route. The only audio asset was the approved Sunday Kannada WAV. |
+
+```sh
+npm run test:e2e -- --workers=2 -g 'hosted |native recording|Monday interrupts|reading needs consent|blocked clip|double tapping|manual language|pointer cancellation|private independent translation|a translated clarification|denied microphone|unsupported microphone|the paired recording'
+```
+
+The [two-browser checks](TESTING.md#stage-11a--hosted-live-fixtures) corrected a Retry button initially labelled Reconnect. The earlier Chrome attempt containing that case was interrupted. Passing totals above come from completed runs. No regression was observed in the completed checks. Browser fixtures used independent local contexts, synthetic input and silent PCM. The two custom conversations exercised eight provider-shaped requests including edited text, with zero outbound provider traffic. This does not establish live model accuracy, sound quality or Render proxy behavior. Stage 10B evidence remains historical.
+
+**Next manual check** — the owner can follow the [bounded procedure](DEPLOY.md#4-verify-with-consent-and-monitor) with a consenting second person and fictional examples. Compare the actual Hindi transcript, Telugu reading and spoken Hindi against the approved wording. Check both physical Chrome and Safari devices, mic permission/codec behavior, audio output, actual Indus debits and restart behavior on Render. Native review and genuine provider testing across the eleven languages remain outstanding. No accessibility certification or provider retention claim.
+
+Suggested commit message — `feat: gate hosted Sarvam Live behind owner-approved two-person rooms`
+
 ## Stage 10D · Eleven-language family conversations
 
 **Local only, ₹0 additional spend.** No live provider requests, billing changes, voice cloning, publishing, deployment, Git staging, commit or push. Render remains unchanged. The [capability matrix](../README.md#language-capabilities) lists each language, voice pair and public audio limit. [Testing](TESTING.md#stage-10d--multilingual-practice) separates simulated, historical Live and outstanding human checks.

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { at, maxQuestions, maxReplies, maxText, targetOf, type Question, type QuestionRef, type Ticket } from '../room.ts'
 import { binding, needsTranslation, outgoing, turn, verified, type Turn, type Action } from '../turn.ts'
+import { detectReplyLanguage } from '../detect.ts'
 import { clarification } from '../ideas.ts'
 import { htmlLang, languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
 import { checkable, originalFor, type Original, type IdeaPermission, type PersonalView, type Reply, type TranslationPermission, type Understanding, type VoiceMode } from '../protocol.ts'
@@ -36,7 +37,8 @@ type Props = {
   getIdeas: () => void
   allowIdeas: (allowed: boolean) => void
   translation: TranslationPermission | undefined
-  translate: (purpose: Purpose) => void
+  hosted: boolean
+  translate: (purpose: Purpose, reading?: Language) => void
   allowTranslation: (allowed: boolean) => void
   live: boolean
   speak: (preview?: boolean) => void
@@ -127,6 +129,7 @@ function sameQuestion(ref: QuestionRef | null | undefined, q: Question) {
 
 type Writing = {
   question?: Question; text: string; language: Language
+  manual?: boolean
   checking?: Original
   microphone?: boolean; review?: 'edit' | 'sample'; example?: boolean
 }
@@ -223,6 +226,13 @@ export function Family(props: Props & {
       <VoiceLabel language={waiting.language} voice={waiting.voice} t={t} />
       <button aria-describedby="to-play" onClick={() => void player.play()}>{t.play}</button>
     </section>}
+    {props.translation && <section className="panel stack">
+      <p id="family-translation">{tr.family}</p>
+      <button className="outline" aria-describedby="family-translation"
+        onClick={() => props.allowTranslation(!props.translation?.allowed)}>
+        {props.translation.allowed ? tr.revoke : tr.allow}
+      </button>
+    </section>}
     <section className="panel stack ask-panel">
       <h1 ref={checkTitle} tabIndex={-1}>{check ? checkWords.title : writing?.microphone && props.connected && room.input ? mic.voice
         : writing?.question ? t.correct : writing ? t.ask : replies.length ? t.conversation
@@ -230,11 +240,11 @@ export function Family(props: Props & {
       {cancelled && <p role="status">{mic.cancelled}</p>}
       {check && <QuotedMessage original={check} locale={locale}/>}
       {writing?.microphone && props.connected && room.input
-        ? <QuestionMic key={room.generation} room={room} locale={locale}
+        ? <QuestionMic hosted={props.hosted} key={room.generation} room={room} locale={locale}
             permission={props.live ? props.recognition ?? null : 'practice'}
             nextAttempt={() => ++attempt.current} cancel={cancel}
             language={writing.language} change={language => setWriting({ ...writing, language })}
-            edit={(text, sample) => setWriting({ ...writing, microphone: false,
+            edit={(text, sample, detected) => setWriting({ ...writing, language: detected ?? writing.language, microphone: false,
               ...(text !== undefined && { text, review: sample ? 'sample' : 'edit' }) })} />
         : writing?.microphone && busy ? <p role="status">{t.connecting}</p>
         : checking && writing ? <>
@@ -256,12 +266,16 @@ export function Family(props: Props & {
         {check && <small>{valid ? checkWords.private : checkWords.changed}</small>}
         <div className="row"><label htmlFor="question">{check ? checkWords.label : t.prompt}</label>
           <LanguageChoice label={t.questionLanguage} value={writing.language}
-            change={language => setWriting({ ...writing, language })} />
+            change={language => setWriting({ ...writing, language, manual: true })} />
         </div>
         <textarea id="question" autoFocus lang={htmlLang(writing.language)} value={writing.text}
           placeholder={check ? checkWords.label : t.prompt} maxLength={maxText} readOnly={busy && room.input}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-          onChange={e => setWriting({ ...writing, text: e.target.value })} />
+          onChange={e => {
+            const text = e.target.value
+            const detect = props.hosted && !writing.manual && !writing.review && !writing.question && !check
+            setWriting({ ...writing, text, language: detect ? detectReplyLanguage(text) ?? writing.language : writing.language })
+          }} />
         <div className="row actions">
           {valid && room.input && <button disabled={!canSend || composing || !writing.text.trim()}
             onClick={() => review(writing)}>{t.review}<Arrow/></button>}
@@ -281,6 +295,7 @@ export function Family(props: Props & {
         </div>
       </> : <>
         <p>{full ? t.full : t.askHint}</p>
+        {!props.live && !full && <small>{mic.practice}</small>}
         <div className="choices">
           <button ref={newQuestion} className={waiting || props.playing ? 'outline' : ''} disabled={full || !canSend} onClick={() => edit()}>{t.ask}<Arrow /></button>
           <button className="secondary" disabled={full || !canSend} onClick={() => edit(undefined, 'microphone')}>
@@ -327,13 +342,6 @@ export function Family(props: Props & {
         })}
       </section>}
     </RoomReplies>
-    {props.translation && <section className="panel stack">
-      <p id="family-translation">{tr.family}</p>
-      <button className="outline" aria-describedby="family-translation"
-        onClick={() => props.allowTranslation(!props.translation?.allowed)}>
-        {props.translation.allowed ? tr.revoke : tr.allow}
-      </button>
-    </section>}
     {props.ideas && <section className="panel stack">
       <p id="family-ideas">{t.familyIdeas}</p>
       <button className="outline" aria-describedby="family-ideas"
@@ -482,7 +490,7 @@ function Composer(props: Props & { question?: Question; original?: Original; can
           onClick={() => {
             rememberSpeaker(language, speaker)
             if (live && personal && mode !== 'stock') void changePersonal({ action: 'stock' }, speaker)
-            else act({ type: 'voice', voice: speaker })
+            else act({ type: 'voice', voice: speaker, keepWords: props.hosted })
             setChoosing(false)
             voiceToggle.current?.focus()
           }}>{name}</button>)}

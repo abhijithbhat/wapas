@@ -62,6 +62,11 @@ export type Snapshot = {
   operatorCode: string | null
   playing: boolean
   playingId?: string
+  replayId?: string
+  canInviteLive?: true
+  pendingLive?: { expiresAt: number; code?: string }
+  liveUntil?: number
+  usage?: { attempts: number; reserved: number }
   voiceMode: VoiceMode
   personal?: PersonalView
 }
@@ -80,6 +85,9 @@ export type IdeaRequest = QuestionRef & Pick<Room, 'roomId' | 'generation'> & {
 }
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
+  activateLive: (confirmation: { code: string; verified: true }, reply: Ack) => void
+  stopLive: (reply: Ack) => void
+  replay: (sendId: string, reply: Ack) => void
   understand: (event: Stamp & Interpretation, reply: Ack) => void
   respond: (event: ResponseChoice, reply: Ack) => void
   allowTranslation: (permission: TranslationPermission, reply: Ack) => void

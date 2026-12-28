@@ -12,7 +12,7 @@ import type { Playback } from './playback.ts'
 type Connection = Socket<ServerEvents, ClientEvents>
 type Local = { view: Snapshot; state: Turn; hadLive: boolean }
 type End = 'expired' | 'ended' | 'left'
-type Launch = { invite: string | null; access: Access | null; locale: Language }
+type Launch = { liveInvite?: boolean; invite: string | null; access: Access | null; locale: Language }
 const storageKey = 'wapas.tab'
 
 export function newMessageId() {
@@ -51,7 +51,8 @@ export function remember(access: Access | null, locale: Language) {
 }
 
 export function launch(): Launch {
-  const invite = location.hash ? location.hash.slice(1).replace(/^family=/, '') : null
+  const liveInvite = location.hash.startsWith('#live=')
+  const invite = location.hash ? location.hash.slice(1).replace(/^(family|live)=/, '') : null
   history.replaceState(null, '', location.pathname)
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
   // A newly opened tab can inherit a copy of sessionStorage. Resume only on
@@ -66,7 +67,7 @@ export function launch(): Launch {
     } catch { /* No usable tab session. */ }
   }
   remember(null, 'en-IN')
-  return { invite, access: null, locale: 'en-IN' }
+  return { invite, liveInvite, access: null, locale: 'en-IN' }
 }
 
 export async function enter(invite: string | null, playback: boolean): Promise<Access | 'invalid' | 'unavailable'> {
@@ -180,11 +181,14 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     return text
   }
 
-  async function translate(purpose: Purpose) {
+  async function translate(purpose: Purpose, reading?: Language) {
     const peer = socket.current
     if (!local || !peer?.connected || !online || !local.view.paired || local.view.role !== 'participant' ||
-        pending.current || speaking.current || translating.current || local.view.playing) return
-    const { state, view } = local
+        pending.current || speaking.current || (translating.current && !reading) || local.view.playing) return
+    const { view } = local
+    const select = reading ? { type: 'reading', language: reading } as const : null
+    const state = select ? turn(local.state, select) : local.state
+    if (select) act(select)
     const words = translationFor(state, purpose)
     const start = { type: 'translate', purpose } as const
     const next = turn(state, start)
@@ -341,6 +345,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
           view.room.generation !== thinking.current.generation)) thinking.current = null
       const speakers = generation < 0 && view.role === 'participant' ? loadSpeakers() : undefined
       player.sync(view.room)
+      if (view.replayId) player.pause(view.replayId)
       if (!view.live || view.voiceMode === 'unavailable') player.stop()
       if (view.room.generation > generation) {
         generation = view.room.generation
@@ -420,16 +425,25 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     await request(s => s.emitWithAck('personal', { grant, ...event }))
   }
 
+  async function stopLive() {
+    const peer = socket.current
+    player.stop()
+    if (!peer?.connected) return
+    const ok = await peer.timeout(2000).volatile.emitWithAck('stopLive').catch(() => false)
+    if (!ok && peer.connected) peer.disconnect()
+  }
+
   async function stopPlayback() {
     const id = local?.view.playingId
     const peer = socket.current
     if (!id || !peer?.connected) return
-    player.stop(id)
+    if (local?.view.liveUntil) player.pause(id)
+    else player.stop(id)
     const ok = await peer.timeout(2000).emitWithAck('stopPlayback', id).catch(() => null)
     if (ok === null && peer.connected) peer.disconnect()
   }
 
-  return { local, online, failed, busy, stopPlayback, act, request, speak, speech, changePersonal, waiting,
+  return { local, online, failed, busy, stopPlayback, stopLive, act, request, speak, speech, changePersonal, waiting,
     changeHold, holdBusy, getIdeas, allowIdeas, translate, readCheck, allowTranslation, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }

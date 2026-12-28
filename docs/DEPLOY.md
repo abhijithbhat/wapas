@@ -1,12 +1,87 @@
-# Wapas · HTTPS Practice
+# Wapas · Public Practice and owner-authorised Live
 
 **Stage 09B decision for judges — [one Render Free Web Service](#public-practice-on-render-free) in a cardless Hobby workspace.** Judges open the public HTTPS home page without an account. One Node process serves the walkthrough, room API and [WebSockets](https://render.com/docs/websocket) on one port. Keep the generated hostname. No changes to the app, database or domain are needed.
 
-Anyone can create rooms and use up the 32 room slots or free hosting allowances. Only holders of a valid invitation or session can access a particular exchange. Share only the home page publicly. Use fictional text. The host terminates TLS and the Wapas server handles conversation content. There is no end-to-end encryption. Hosted Practice has no Sarvam gateway, key, owner controls or personal voice reader.
+Anyone can create rooms and use up the 32 room slots or free hosting allowances. Only holders of a valid invitation or session can access a particular exchange. Share only the home page publicly. Use fictional text. The host terminates TLS and the Wapas server handles conversation content. There is no end-to-end encryption. Public Practice never uses the provider. Hosted rooms cannot access a personal voice reader.
 
-The owner reported [public Practice on Render](https://wapas-cu1d.onrender.com/). The Stage 10C changes are local only. Keep the [offline fallback](#offline-fallback-and-live-evidence) ready.
+The owner reported [public Practice on Render](https://wapas-cu1d.onrender.com/). The Stage 11A changes are local only. Keep the [offline fallback](#offline-fallback-and-live-evidence) ready.
+
+## Stage 11A on the existing Render service
+
+This is an **owner-operated, two-person trial**. The local implementation does not change the current deployment. Anonymous visitors can use the ordinary room and the [prerecorded Practice story](PRACTICE-AUDIO.md) without logging in. A key by itself gives nobody Live access. The separate [local recording procedure](LIVE-DEMO.md) still requires the terminal and has its own five-credit limit.
+
+### 1. Prepare the service without secrets
+
+1. Open [Render Dashboard](https://dashboard.render.com/). Choose the workspace containing the existing **Web Service** with URL [wapas-cu1d.onrender.com](https://wapas-cu1d.onrender.com/). Confirm **Free**, one instance, existing region and no billable extras. Keep previews off. Do not create another service. Check workspace usage and do not add a payment method, upgrade, or enable overages.
+2. Go to **Settings → Build & Deploy → Auto-Deploy → Edit → Off → Save Changes**. Confirm repository `abhijithbhat/wapas`, branch `main`, runtime **Node**, blank root directory, build command `npm ci --include=dev && npm run build`, start command `npm start` and health check path `/healthz`. Keep the pre-deploy command empty. Record the current healthy deploy privately for rollback.
+3. Under **Environment → Environment Variables → Edit**, use **Add variable** for missing entries. For the first deploy set only the first three rows below. Choose **Save only**. Do not import .env files, link a shared environment group or add secret files. See [Render's save options](https://render.com/docs/configure-environment-variables) and [platform variables](https://render.com/docs/environment-variables).
+4. When the owner has reviewed the changes and made the Stage 11A revision available on the connected branch, open **Deploys → Manual Deploy → Deploy a specific commit**, select that revision and confirm deployment. Check the revision, successful build, `Wapas · HTTPS · Practice by default` in Logs and [health](https://wapas-cu1d.onrender.com/healthz). Complete the [Practice smoke test](#two-window-smoke-test) before entering secrets. [Render manual deployment options](https://render.com/docs/deploys).
+
+| Variable | Value or action | Purpose |
+| --- | --- | --- |
+| `NODE_VERSION` | `24.22.3` | Tested runtime |
+| `NODE_ENV` | `production` | Production HTTP and Live configuration |
+| `HOST` | `0.0.0.0` | Bind on Render. Wapas also enforces this for Render. |
+| `PORT`, `RENDER`, `RENDER_EXTERNAL_URL` | Leave Render-managed. Expect port supplied by Render, `true`, and `https://wapas-cu1d.onrender.com` respectively. | Port, platform and exact HTTPS origin |
+| `WAPAS_HOSTED_LIVE` | **Live only** · `https://wapas-cu1d.onrender.com` without a trailing slash | Explicitly opts in this origin. A different hostname or missing setting keeps the owner feature off. |
+| `WAPAS_OWNER_TOKEN` | **Live only** · private 64-character lowercase hex value generated below | Authenticates the room creator. Must differ from the API key. |
+| `SARVAM_API_KEY` | **Live only** · existing private Sarvam key, entered in this service's Environment panel | Authorizes server-to-Sarvam requests. Never enter it on either Wapas screen. |
+| `WAPAS_ORIGIN`, `WAPAS_PERSONAL_VOICE`, `DEBUG`, `NODE_DEBUG`, `VITE_*` | Leave unset | Use the generated hostname, avoid sensitive logs and keep client builds free of credentials. No hosted personal voice. |
+
+### 2. Enable the private trial
+
+1. In [Indus](https://indus.sarvam.ai/) check the correct account, service access and usage. Require **at least 110 spendable existing credits** before every activation, including **100 kept in reserve**, no competing usage, no automatic payment or top-up and unchanged prices. Reconcile prior use first. If uncertain, keep Practice. Wapas cannot inspect the account balance.
+2. On a trusted Mac, generate the separate owner token directly onto the clipboard without displaying it. Keep it in your private password manager for the owner step. Avoid clipboard sharing, terminal recording and screen sharing.
+
+   ```sh
+   openssl rand -hex 32 | tr -d '\n' | pbcopy
+   ```
+
+3. On the same Render service, open **Environment → Environment Variables → Edit → Add variable**. Add the three **Live only** variables above individually. Paste the owner token in `WAPAS_OWNER_TOKEN` and the existing key only in `SARVAM_API_KEY`. Clear the clipboard. Choose **Save and deploy** to apply these to the already verified build. Wait until healthy. No frontend rebuild or new infrastructure is needed. Never put either secret in a URL, issue, chat, log or repository.
+4. Verify a fresh public room still says **Practice · Text replies**. Only a collapsed owner option is new before pairing. `/api/health` reports the public default, never the existence of a private grant. [Render Free](https://render.com/docs/free) can sleep after 15 minutes idle. Open the homepage early and wait for a healthy response before inviting anyone.
+
+### 3. Activate exactly one pair
+
+1. **Owner on the replying device** — go to the [home page](https://wapas-cu1d.onrender.com/), select **Create room → Owner · Invite to Live**. In **Owner token**, enter only your private owner token. Choose **Create Live invitation**. Wait for **Live invitation** and a refreshed link. Only now choose **Copy link** or privately show the refreshed QR. The original Practice link is invalid.
+2. **Other person on the asking device** — open that link in a separate browser within five minutes. Select the display language. To participate in Live, explicitly check **Allow synthetic voice replies in Live mode** and choose **Join as family**. Leaving the checkbox clear joins in Practice. The link works once. Anyone who redeems it first occupies the family seat, so keep the link private.
+3. **Both people** — privately compare the six digits using a trusted channel before sharing anything. If they differ or the wrong person joined, use **Stop Live** and **End room**. The digits are for comparison only. They cannot authorize another room.
+4. **Owner** — after the code and Indus checks, tick the confirmation and select **Activate Live** before the invitation expires. Both screens should say **Live · Sarvam voice**. **Family** — select **Allow translation of questions and checks** only if willing to share submitted questions and checks with Sarvam. Suggestion consent is separate and optional. Either person can stop Live at any time. No automatic renewal.
+
+| English | ಕನ್ನಡ | മലയാളം |
+| --- | --- | --- |
+| Owner · Invite to Live | ಮಾಲೀಕರು · ಲೈವ್‌ಗೆ ಆಹ್ವಾನಿಸಿ | ഉടമ · ലൈവിലേക്ക് ക്ഷണിക്കുക |
+| Join as family | ಕುಟುಂಬದವರಾಗಿ ಸೇರಿ | കുടുംബാംഗമായി ചേരുക |
+| Activate Live | ಲೈವ್ ಆರಂಭಿಸಿ | ലൈവ് തുടങ്ങുക |
+| Allow translation of questions and checks | ಪ್ರಶ್ನೆಗಳು ಮತ್ತು ವಿನಂತಿಗಳ ಅನುವಾದಕ್ಕೆ ಅನುಮತಿಸಿ | ചോദ്യങ്ങളും അഭ്യർഥനകളും പരിഭാഷപ്പെടുത്താൻ അനുവദിക്കുക |
+| Ask by voice → Transcribe | ಮಾತನಾಡಿ ಕೇಳಿ → ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಿ | സംസാരിച്ച് ചോദിക്കുക → എഴുത്താക്കുക |
+| Read question in | ಪ್ರಶ್ನೆ ಓದುವ ಭಾಷೆ | ചോദ്യം വായിക്കുന്ന ഭാഷ |
+| Send in | ಕಳುಹಿಸುವ ಭಾಷೆ | അയയ്ക്കുന്ന ഭാഷ |
+| Speak → Play → Stop audio | ಮಾತನಾಡಿ → ಕೇಳಿ → ಧ್ವನಿ ನಿಲ್ಲಿಸಿ | സംസാരിക്കുക → കേൾക്കുക → ശബ്ദം നിർത്തുക |
+| Stop Live | ಲೈವ್ ನಿಲ್ಲಿಸಿ | ലൈവ് നിർത്തുക |
+
+### 4. Verify with consent and monitor
+
+Use voluntary, fictional speech in private. Keep real names, private recordings and personal history out. Stop at the first unexpected result or uncertain cost. The following is a proposed owner check, not evidence of a real call.
+
+1. **Family** — select **Ask by voice**. Leave **Detect language automatically** on or uncheck and select Hindi. Consent to the microphone, tap **Start recording**, say “मैं कल आ रही हूँ।” and tap **Stop recording**. Alternatively hold **Hold to talk** and release. **Listen to clip**, retry or cancel locally. Only **Transcribe** uploads the reviewed WAV to Saaras (one request). Check the actual editable words and language, correct them if needed and choose **Send question**. Verify nothing appeared on the other screen before sending.
+2. **Owner** — confirm the original Hindi remains visible. Under **Read question in**, choosing **తెలుగు** requests one direct translation. Check the meaning against “నేను రేపు వస్తున్నాను.” Exact wording can vary. Use **Original** to discard the private reading. An unavailable result never becomes a generated example.
+3. **Owner** — choose Kannada as the reply language, type “ನಾನು ಕಾಯುತ್ತೇನೆ.” and choose **Send in → हिन्दी → Translate** (one request). Compare, edit or discard with **Use my original words**. Select **Change voice** and a listed Hindi speaker. Check meaning, natural wording and exact approval only if satisfied. **Send text** uses no Bulbul call. For the audio test deliberately select **Speak** once (one request).
+4. **Family** — verify the right earlier question, exact approved reply, synthetic label and selected speaker. Choose **Play**, **Stop audio**, then **Replay**. Replay temporarily reuses local audio without a new request or delivery. Starting another question must stop playback and remove replay. Already heard words cannot be recalled.
+5. For the second cycle use an unrelated question, for example “मेरी किताब कहाँ है?” with a Kannada reply such as “ಮೇಜಿನ ಮೇಲೆ ಇದೆ.” If prompted, select **Reply to this** beside the new question. Two short four-request cycles fit in one fresh allowance without retries or suggestions. Do not approve text you cannot check. Use **Stop Live** and **End room** afterwards.
+6. Monitor **Requests · Estimated credits reserved** on the owner's screen. Compare Indus usage and the balance before and after each cycle. Account for reporting delays. Never use restart as a budget reset. Do not save network traces, clips, invite links or transcripts as evidence.
+
+### Spending and recovery
+
+- [Sarvam pay-as-you-go prices](https://www.sarvam.ai/api-pricing) and [model rates](https://docs.sarvam.ai/api/getting-started/pricing) checked for this stage, before applicable taxes. Speech recognition ₹0.49/minute, formal Translate and real-time Bulbul v4 Flash each ₹2/1,000 characters. Prism ₹4/million input tokens. Sarvam 105B introductory ₹10/million uncached input and ₹25/million output tokens. Recheck before enabling. A suggestion may use two calls.
+- One pending or active room per process. Live lasts at most five minutes inside the 20-minute room. Ten provider attempts **or** ten estimated reserved credits per room, shared by both seats. One request at a time, six starts per rolling ten seconds across sessions, three activations per process (at most 30 reserved credits). Six failed owner checks in a minute block further checks until the window clears. The public room pool still has 32 slots.
+- Reservations round speech and translation input **bytes** up at ₹2/1,000, with at least one credit per operation. Saaras, Prism and 105B each reserve one per call. Long text can use several. Translation and suggestions leave capacity for Speak. Failed, aborted and uncertain requests retain reservations. No automatic retries or refunds. A rate limit or rejected candidate can be retried deliberately while authorized. A provider HTTP error or uncertain timeout closes Live. Check Indus before trying a new room.
+- These are process limits, **not a durable account cap**. Disconnect, expiry, room end or Stop Live removes authorization. Render sleep, replacement, restart and deploy lose all seats, reservations and grants. Every subsequent session needs a fresh owner credential check, private pairing and balance confirmation. Keep one service, no replicas, no previews and no overlapping deployments during Live. Do not offer unrestricted public Live.
+- **Immediate stop** — either device selects **Stop Live**. It cancels pending work, stops clips and returns the room to Practice. A request already dispatched may still be charged. Without either device, use **Suspend** for the service or revoke a compromised key in [Indus](https://indus.sarvam.ai/). For ongoing shutdown delete all three Live-only settings in **Environment → Edit → Save and deploy**. Verify a new room has no owner option and still handles text.
+- **Rollback** — after shutdown, go to **Deploys → Rollback** beside the last known healthy Practice revision, then **Rollback to this deploy**. Check active environment settings again, keep Auto-Deploy off and repeat the health and two-browser Practice tests. If the artifact is unavailable, use **Manual Deploy → Deploy a specific commit** for that known-good revision with Live settings removed. If no safe revision exists, leave the service suspended. [Render rollback behavior](https://render.com/docs/rollbacks).
 
 ## Public Practice on Render Free
+
+For a **new Practice-only service**. Use the [existing service procedure](#stage-11a-on-the-existing-render-service) for this project.
 
 Use [Free compute](https://render.com/docs/free) for the hackathon demo. Render [describes a no-card signup](https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026). Eligibility for any particular account is unverified. [A payment method permits overage charges](https://render.com/docs/faq). Stop if a card, authorization hold, paid trial, upgrade or other charge is required.
 
@@ -27,7 +102,7 @@ Use [Free compute](https://render.com/docs/free) for the hackathon demo. Render 
    | `WAPAS_ORIGIN` | Leave unset on Render. The server pins the exact HTTPS `RENDER_EXTERNAL_URL` when `RENDER=true`. |
    | Secrets, files and environment groups | None. Never import an environment file. Leave `SARVAM_API_KEY`, `WAPAS_PERSONAL_VOICE`, `DEBUG`, `NODE_DEBUG` and `VITE_*` unset. |
 
-4. When authorized to publish, check the [Node version](https://render.com/docs/node-version) and leave [Render-provided variables](https://render.com/docs/environment-variables) untouched. Confirm **Free** and $0 before clicking **Deploy web service**. Under **Deploys** check the commit and healthy status. **Logs** should show `Wapas · HTTPS Practice only`. Verify **Settings → Auto-Deploy → Off**, **Health Checks → /healthz** and **Billing**. Open the assigned [HTTPS address](https://render.com/docs/tls) in a signed-out window. Run the [smoke test](#two-window-smoke-test) before sharing. A green health check alone cannot verify room connections. Avoid deployments during exchanges.
+4. When authorized to publish, check the [Node version](https://render.com/docs/node-version) and leave [Render-provided variables](https://render.com/docs/environment-variables) untouched. Confirm **Free** and $0 before clicking **Deploy web service**. Under **Deploys** check the commit and healthy status. **Logs** should show `Wapas · HTTPS · Practice by default`. Verify **Settings → Auto-Deploy → Off**, **Health Checks → /healthz** and **Billing**. Open the assigned [HTTPS address](https://render.com/docs/tls) in a signed-out window. Run the [smoke test](#two-window-smoke-test) before sharing. A green health check alone cannot verify room connections. Avoid deployments during exchanges.
 5. [Free limits](https://render.com/docs/free) are shared across the workspace. Check the actual dashboard in case the plan changes. The documented monthly limits are 750 running hours, [5 GB outbound on Hobby](https://render.com/docs/outbound-bandwidth) and [500 Starter build minutes](https://render.com/docs/build-pipeline). Without a payment method, exhausting hours or bandwidth can suspend services and exhausting minutes blocks new builds. Avoid paid overages by keeping the workspace cardless.
 6. After 15 minutes without inbound HTTP or WebSocket messages the service can sleep. New traffic wakes it in about a minute. Open the base page **before** starting the timed demo. If a 10-second create/join request times out, wait for the page to be ready and check the participant screen before retrying. A consumed link cannot be redeemed twice. Start over if pairing cannot be confirmed. Do not run keep-awake jobs.
 
@@ -61,7 +136,7 @@ The earlier Stage 09 procedure is for two invited testers only. An [email-protec
      HOST=127.0.0.1 PORT=4309 WAPAS_ORIGIN="$site" npm start
    ```
 
-5. Expect **Wapas · HTTPS Practice only**. In a fresh private browser, first verify the base URL and `/healthz` require Cloudflare sign-in before showing any app content. An unlisted address must not get access. If the gate is missing, stop terminal A immediately. Each tester should open the **base URL** in their own browser and complete the email PIN check **before** creating a room. Open the family invitation in that same authenticated browser. Use no third-party link shortener or QR service.
+5. Expect **Wapas · HTTPS · Practice by default**. In a fresh private browser, first verify the base URL and `/healthz` require Cloudflare sign-in before showing any app content. An unlisted address must not get access. If the gate is missing, stop terminal A immediately. Each tester should open the **base URL** in their own browser and complete the email PIN check **before** creating a room. Open the family invitation in that same authenticated browser. Use no third-party link shortener or QR service.
 6. Run the [smoke test](#two-window-smoke-test). Stop the connector when finished. The hostname changes on every start. Use a fresh app process, updated origin and new invitation each time.
 
 Cloudflare documents [WebSocket proxy support](https://developers.cloudflare.com/cloudflare-one/faq/cloudflare-tunnels-faq/), [HTTPS forwarding](https://developers.cloudflare.com/fundamentals/reference/http-headers/#x-forwarded-proto) and [connection resets and idle timeouts](https://developers.cloudflare.com/network/websockets/). Quick Tunnels have no uptime guarantee, a 200 in-flight request ceiling, no SSE and interactive browser authentication. Email sessions last at most four hours and end when the connector stops. They do not extend Wapas's room lifetime. The PIN gate, header forwarding and authenticated upgrade on a real hostname still need a supervised test. If authentication or WSS fails, take the tunnel offline. Keep the checks enabled.
@@ -73,7 +148,7 @@ Cloudflare documents [WebSocket proxy support](https://developers.cloudflare.com
 - [Client](../src/client/session.ts) and [server](../src/server/practice.ts) use WebSocket only, with no HTTP polling fallback. Check for HTTP 101 at `/socket.io/`. A blocked upgrade means reconnect or switch networks. Pings run every 3 seconds with a 5-second timeout. [Render routes connections independently](https://render.com/docs/websocket) and can replace an instance. Both roles plus all HTTP, upgrade and reconnect traffic must reach the **same live process**, even without polling.
 - Up to 32 rooms live in memory. Each has two seats, 32 questions, 64 deliveries and a hard 20-minute lifetime. The family invitation is a single-use bearer credential valid for at most five minutes. It lives in a URL fragment stripped by the app, is redeemed in a POST body and can be revoked before use. Anyone who gets the link and passes the outer gate can redeem it first. Tab sessions authenticate socket connections. No secrets belong in paths or query strings.
 - Only the participant chooses a send. Reload can restore a tab's role and confirmed exchange while that process and session survive. Unsent drafts are page memory only. A connection interruption preserves them in the open tab and pauses approval. A sleep, restart, deploy or replacement discards all room state. Expect expiry, return home and create a fresh room. No conversation files, persistent disk or backup recovery.
-- Hosted mode never creates a gateway, terminal grant or personal reference reader. There is no remote Live switch, personal upload or arbitrary proxy. Typed Practice and fixed local examples use zero provider credits. Optional Practice mic clips stay on the device. Use typing for this demo. The app does not log requests, bodies, socket payloads or credentials. Keep debug and tracing off. Providers can still collect operational metadata. Never export a network trace, link, QR, token or private terminal.
+- The [hosted gate](../src/server/hosted-live.ts) requires explicit Render configuration, authenticated invitation and separate activation. There is no hosted terminal grant, personal reference reader or arbitrary proxy. Typed Practice and fixed local examples use zero provider credits. Optional Practice mic clips stay on the device. Use typing for this demo. The app does not log requests, bodies, socket payloads or credentials. Keep debug and tracing off. Providers can still collect operational metadata. Never export a network trace, link, QR, token or private terminal.
 
 ### Why keep Node instead of porting to Workers?
 
@@ -85,23 +160,12 @@ Cloudflare documents [WebSocket proxy support](https://developers.cloudflare.com
 
 ## Stage 10C · Public Live decision
 
-**Keep public access in Practice.** The [one-device recording](PRACTICE-AUDIO.md) plays without a key. The [hosted entry point](../src/server/index.ts) creates no provider gateway. A visitor cannot spend Sarvam credits through this build. The room link gives someone a seat. It is unsuitable as permission to spend. People can still fill room slots or use hosting allowances.
-
-Private Live uses one short-lived local operator grant. The [gateway](../src/server/gateway.ts) serialises requests and reserves estimated credits before dispatch. Its counters live in one process. [Render Free](https://render.com/docs/free) can sleep after 15 minutes without inbound traffic, restart at any time and lose local file changes. An in-memory counter, a file on that disk or a per-browser quota cannot enforce a lasting account cap.
-
-A future restricted pilot would need all of the following before a real request.
-
-- Authenticate on the server, issue a short-lived owner-approved session and bind it to one room, role and permitted operation. Keep the key server-side. Allow only selected fictional inputs and stock speakers. Retain receiver opt-in and explicit approval for each request.
-- Bound session attempts, input size, rate and concurrent calls. Throttle session creation as well as requests. Reject duplicates and replays. IP throttling alone cannot identify a person.
-- Atomically reserve a conservative upper bound across **all** sessions and workers in durable storage before dispatch, with idempotency across restarts. Keep reservations on cancellation, timeout or uncertain outcome. Reconcile against actual provider usage and protect the reserved balance across other key users.
-- Deny requests when the ledger, price, owner grant or remaining allowance cannot be verified. Require a hard account limit, an owner shutoff and no automatic payments. Test restarts, concurrent attempts and loss of storage first.
-
-No such public path, storage or Render change was added. With the current single free service, leave real calls in owner-controlled local sessions.
+Stage 10C intentionally restricted all hosted rooms to Practice. Stage 11A keeps the public default and adds the [bounded owner trial](#stage-11a-on-the-existing-render-service). Unattended or public paid access would still require durable aggregate reservations across restarts and workers, account controls and separate abuse protection.
 
 ## Two-window smoke test
 
 1. Verify `/healthz` returns `{"ok":true}` and `/api/health` returns `{"mode":"practice"}`. From the home page try **ಅಪ್ಪನಾಗಿ ಉತ್ತರಿಸಿ ನೋಡಿ · അച്ഛനായി മറുപടി നൽകൂ · Try replying as Appa**. Follow the [one-device check](PRACTICE-AUDIO.md). Expect a labelled stock clip only after approving the matching Kannada reply to Sunday and choosing Play. Confirm the text-only option, listener check and independent message. No room, microphone or provider request should be needed.
-2. Return home and use **Create room**. Privately pass the family link to a second independent browser and choose **Join as family** within five minutes. Check **Connected** and **Practice · Text replies** on both. In a third window the used invitation must be rejected. No operator code, Live control, personal voice or upload should appear.
+2. Return home and use **Create room**. Privately pass the family link to a second independent browser and choose **Join as family** within five minutes. Check **Connected** and **Practice · Text replies** on both. In a third window the used invitation must be rejected. No operator code, active Live badge, personal voice or real upload should appear in this pair.
 3. On the family screen open the examples below the question controls. Pick one, edit or cancel, then deliberately send Sunday. The participant must see only confirmed wording. Each person can pick a different display language.
 
    | Display | Examples | First question | Interruption |

@@ -7,6 +7,7 @@ import type { PersonalAction, Role, SpeakRequest } from '../protocol.ts'
 import { Consent } from './consent.ts'
 
 type Job = {
+  replay?: true
   ticket: Ticket
   recipient: Role
   interim: boolean
@@ -24,6 +25,7 @@ export class Speech {
   #now: () => number
   #update: () => void
   #job: Job | null = null
+  #replay: Job | null = null
   #recording: AbortController | null = null
   #lastAttempt = 0
   readonly recognition: string | undefined
@@ -41,6 +43,8 @@ export class Speech {
 
   get playing() { return this.#job?.recipient === 'family' && this.#job.phase === 'playing' }
 
+  get replayId() { return this.#replay?.ticket.sendId }
+
   get playingId() { return this.playing ? this.#job?.ticket.sendId : undefined }
 
   change(event: PersonalAction & { grant: string }) {
@@ -53,11 +57,11 @@ export class Speech {
 
   get live() {
     return this.#gateway.live(this.#room.guard.room.roomId) &&
-      (!!this.#job || !!this.#recording || !this.#gateway.depleted)
+      (!!this.#job || !!this.#replay || !!this.#recording || !this.#gateway.depleted)
   }
 
   // Keep the transcript out of snapshots, question history and the other socket.
-  async recognize(generation: number, attempt: number, language: Language, bytes: Buffer, abort: AbortController) {
+  async recognize(generation: number, attempt: number, language: Language | 'unknown', bytes: Buffer, abort: AbortController) {
     const { guard, family, participant } = this.#room
     const valid = () => this.live && !!family?.socket?.connected && !!participant.socket?.connected &&
       guard.room.input && guard.room.generation === generation && !abort.signal.aborted
@@ -90,7 +94,39 @@ export class Speech {
     return approved === true && this.#valid(job)
   }
 
+  // A short local replay uses the already delivered stock PCM. Each replay
+  // needs a fresh server check, never another delivery or provider call.
+  replay(role: Role, id: string) {
+    const job = this.#replay
+    if (!job || role !== 'family' || this.#job || job.ticket.sendId !== id ||
+        !this.live || this.#now() >= job.until || !current(this.#room.guard.room, job.ticket)) return false
+    this.#replay = null
+    job.phase = 'granted'
+    this.#job = job
+    this.#update()
+    return true
+  }
+
+  finish() {
+    const job = this.#job
+    if (!job || !this.playing || !this.#room.hosted || job.ticket.voice === 'personal' ||
+        !this.#valid(job)) return this.cancel()
+    this.#job = null
+    if (!job.replay) job.until = this.#now() + 30_000
+    job.replay = true
+    this.#replay = job
+  }
+
+  #discardReplay() {
+    if (this.#replay) this.#room.family?.socket?.emit('stop', this.#replay.ticket.sendId)
+    this.#replay = null
+  }
+
   sweep() {
+    if (this.#replay && (this.#now() >= this.#replay.until || !current(this.#room.guard.room, this.#replay.ticket))) {
+      this.#discardReplay()
+      return true
+    }
     if (!this.#job || this.#valid(this.#job)) return false
     this.cancel()
     return true
@@ -98,6 +134,7 @@ export class Speech {
 
   cancel(version?: number) {
     if (version === undefined) {
+      this.#discardReplay()
       this.#recording?.abort()
       this.#recording = null
     }
@@ -110,7 +147,7 @@ export class Speech {
     job.abort.abort()
     this.#room.guard.cancelSpeech()
     this.#room[job.recipient]?.socket?.emit('stop', job.ticket.sendId)
-    if (job.phase !== 'playing' || job.recipient === 'participant') job.ack(false)
+    if (!job.replay && (job.phase !== 'playing' || job.recipient === 'participant')) job.ack(false)
   }
 
   async speak(request: SpeakRequest, ack: Job['ack']) {
@@ -124,6 +161,7 @@ export class Speech {
     if (this.personal) this.personal.heard = null
     const ticket = guard.approve(review)
     if (!ticket || !guard.speak(ticket.sendId)) return ack(false)
+    this.#discardReplay()
     const job: Job = {
       ticket, interim, ack, recipient: preview ? 'participant' : 'family',
       abort: new AbortController(), until: this.#now() + 45_000, phase: 'synthesis',
@@ -161,6 +199,7 @@ export class Speech {
     if (!job || job.recipient !== role || job.ticket.sendId !== id || !this.#valid(job)) return
     if (state === 'started' && job.phase === 'granted') {
       job.phase = 'playing'
+      if (job.replay) return this.#update()
       job.until = this.#now() + 30_000
       if (role === 'participant') return
       this.#room.guard.delivered(job.ticket, job.interim)
@@ -173,7 +212,8 @@ export class Speech {
       job.ack(true)
     } else if (state === 'failed' || (state === 'finished' && this.playing)) {
       if (state === 'failed' && job.ticket.voice === 'personal') this.personal?.revoke()
-      this.cancel()
+      if (state === 'finished') this.finish()
+      else this.cancel()
     } else return
     this.#update()
   }

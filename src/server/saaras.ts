@@ -5,9 +5,9 @@ import { parseWave, readAudioResponse } from './audio.ts'
 
 // Reject alternate chunks, extra tracks, metadata and forged duration headers.
 // Validate before reserving any credit. Release both mutable copies promptly.
-export function questionFile(wav: Buffer, language: Language) {
+export function questionFile(wav: Buffer, language: Language | 'unknown') {
   try {
-    if (!languages.some(l => l.code === language) || wav.length > maxQuestionBytes) return null
+    if ((language !== 'unknown' && !languages.some(l => l.code === language)) || wav.length > maxQuestionBytes) return null
     const { pcm, rate } = parseWave(wav, [questionRate])
     if (wav.readUInt32LE(16) !== 16 || pcm.length + 44 !== wav.length ||
         pcm.length > rate * 2 * questionSeconds || !audibleQuestion(wav)) return null
@@ -18,7 +18,7 @@ export function questionFile(wav: Buffer, language: Language) {
   finally { wav.fill(0) }
 }
 
-export async function transcribe(send: typeof fetch, key: string, file: Blob, language: Language, signal: AbortSignal) {
+export async function transcribe(send: typeof fetch, key: string, file: Blob, language: Language | 'unknown', signal: AbortSignal) {
   signal.throwIfAborted()
   const body = new FormData()
   body.set('file', file, 'question.wav')
@@ -28,8 +28,12 @@ export async function transcribe(send: typeof fetch, key: string, file: Blob, la
   const response = await send('https://api.sarvam.ai/speech-to-text', {
     method: 'POST', redirect: 'error', headers: { 'api-subscription-key': key }, body, signal,
   })
-  const { transcript } = await readAudioResponse(response, signal, 32_768)
+  const { transcript, language_code } = await readAudioResponse(response, signal, 32_768)
   if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > maxText ||
       /\p{Surrogate}/u.test(transcript) || transcript.includes('\0')) throw new Error('Transcription unavailable')
+  if (language === 'unknown') {
+    const detected = languages.find(l => l.code === language_code)
+    return detected ? { transcript, language: detected.code } : null
+  }
   return transcript
 }

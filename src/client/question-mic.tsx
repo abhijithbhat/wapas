@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { Language } from '../languages.ts'
+import { liveCopy } from './live-copy.ts'
+import { languages, type Language } from '../languages.ts'
 import { maxText, type Room } from '../room.ts'
 import { questionRate, questionSeconds } from '../question-audio.ts'
 import { capture, microphone, type CaptureError } from './capture.ts'
@@ -11,17 +12,18 @@ type Phase = 'ready' | 'opening' | 'recording' | 'preparing' | 'review' | 'pendi
 type Job = { abort: AbortController; release: AbortController; hold: boolean; start: number }
 type Clip = Uint8Array<ArrayBuffer>
 type Props = {
+  hosted: boolean
   room: Room
   locale: Language
   language: Language
   permission: string | null
   change: (language: Language) => void
   nextAttempt: () => number
-  edit: (text?: string, sample?: boolean) => void
+  edit: (text?: string, sample?: boolean, detected?: Language) => void
   cancel: () => void
 }
 
-async function recognize(room: Room, permission: string, attempt: number, language: Language,
+async function recognize(room: Room, permission: string, attempt: number, language: Language | 'unknown',
   clip: Clip, signal: AbortSignal) {
   const res = await fetch('/api/transcribe', {
     method: 'POST', redirect: 'error', cache: 'no-store',
@@ -32,13 +34,16 @@ async function recognize(room: Room, permission: string, attempt: number, langua
     body: clip, signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   })
   if (!res.ok) throw new Error()
-  const { transcript } = await res.json()
+  const { transcript, language: detected } = await res.json()
   if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > maxText) throw new Error()
-  return transcript
+  const result = language === 'unknown' ? languages.find(l => l.code === detected)?.code : language
+  if (!result) throw new Error()
+  return { transcript, language: result }
 }
 
-export function QuestionMic({ room, locale, language, permission, change, nextAttempt, edit, cancel }: Props) {
+export function QuestionMic({ hosted, room, locale, language, permission, change, nextAttempt, edit, cancel }: Props) {
   // A Practice recording can never turn into an upload if the operator changes mode.
+  const [auto, setAuto] = useState(hosted)
   const [grant] = useState(permission)
   const [format] = useState(microphone)
   const [consent, setConsent] = useState(false)
@@ -180,11 +185,11 @@ export function QuestionMic({ room, locale, language, permission, change, nextAt
     setPhase('pending')
     try {
       const sample = grant === 'practice'
-      const text = sample ? questionCopy[language].fixture
-        : await recognize(room, grant, nextAttempt(), language, bytes, current.abort.signal)
+      const result = sample ? { transcript: questionCopy[language].fixture, language }
+        : await recognize(room, grant, nextAttempt(), auto ? 'unknown' : language, bytes, current.abort.signal)
       if (job.current !== current) return
       clear()
-      edit(text, sample)
+      edit(result.transcript, sample, result.language)
     } catch {
       if (job.current !== current) return
       reset()
@@ -200,13 +205,18 @@ export function QuestionMic({ room, locale, language, permission, change, nextAt
       <p className="notice" role="alert">{t[problem]}</p>
       {!changed && grant && error && <button className="outline" onClick={reset}>{t.retry}</button>}
     </> : <>
-      <div className="row">
+      {hosted && <label className="listen">
+        <input type="checkbox" checked={auto} disabled={phase !== 'ready' && phase !== 'review'}
+          onChange={e => setAuto(e.target.checked)}/>
+        <span>{liveCopy[locale].auto}</span>
+      </label>}
+      {!auto && <div className="row">
         <strong>{t.language}</strong>
-        <LanguageChoice value={language} label={t.language} disabled={phase !== 'ready'} change={change} />
-      </div>
+        <LanguageChoice value={language} label={t.language} disabled={phase !== 'ready' && phase !== 'review'} change={change} />
+      </div>}
       <small>{grant === 'practice' ? t.practice : t.live}</small>
       {(phase === 'ready' || active) && <>
-        <small>{t.mixed}</small>
+        {!auto && <small>{t.mixed}</small>}
         <label className="listen">
           <input type="checkbox" checked={consent} disabled={active} onChange={e => setConsent(e.target.checked)} />
           <span>{t.consent}</span>

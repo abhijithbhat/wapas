@@ -2,7 +2,7 @@ import { languages, type Language } from './languages.ts'
 
 // Classify a copy only. Indic scripts are strong signals, while Latin script
 // alone cannot distinguish English from a transliteration or a person's name.
-const clues: Record<Language, Set<string>> = {
+const clues: Partial<Record<Language, Set<string>>> = {
   'kn-IN': new Set([
     'haudu', 'howdu', 'houdu', 'beku', 'beda', 'saaku', 'saku', 'banni', 'bartini', 'bekilla',
     'barthini', 'baruttene', 'baralla', 'barona', 'barthiya', 'naanu', 'nanu', 'nange',
@@ -29,22 +29,27 @@ const clues: Record<Language, Set<string>> = {
 
 export function detectReplyLanguage(text: string): Language | null {
   const words = text.normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\u200c\u200d]+/gu) ?? []
-  const votes: Record<Language, number> = { 'kn-IN': 0, 'ml-IN': 0, 'en-IN': 0 }
+  const votes = new Map<Language, number>()
   let unknown = 0
   for (const word of words) {
     if (!/\p{L}/u.test(word)) continue
-    const kannada = /\p{Script=Kannada}/u.test(word)
-    const malayalam = /\p{Script=Malayalam}/u.test(word)
-    if (kannada) votes['kn-IN']++
-    if (malayalam) votes['ml-IN']++
-    if (kannada || malayalam) continue
-    const hit = (words.length > 1 || word.length > 1) && languages.find(({ code }) => clues[code].has(word))
-    if (hit) votes[hit.code]++
+    const matches = languages.filter(l => l.code !== 'en-IN' && l.script.test(word))
+    let hit: Language | undefined
+    if (/\p{Script=Devanagari}/u.test(word)) {
+      // Devanagari alone is insufficient. Shared words such as रविवार abstain.
+      if (/^(हाँ|हां|मैं|मुझे|नहीं|है|क्या|को|आओ|आऊँ|आप|चाहिए)$/u.test(word)) hit = 'hi-IN'
+      if (/^(हो|मी|मला|नाही|आहे|आहेत|रविवारी|सोमवारी|येऊ|काय|तुम्ही|येतो)$/u.test(word)) hit = 'mr-IN'
+      if (!hit) continue
+    } else if (matches.length === 1) hit = matches[0]!.code
+    else if (words.length > 1 || word.length > 1) {
+      hit = languages.find(({ code }) => clues[code]?.has(word))?.code
+    }
+    if (hit) votes.set(hit, (votes.get(hit) ?? 0) + 1)
     else unknown++
   }
   // Require at least two thirds of the known words and at least as much
   // evidence as unknown words. Ties, numbers and weak hints stay undecided.
-  const known = votes['kn-IN'] + votes['ml-IN'] + votes['en-IN']
+  const known = [...votes.values()].reduce((sum, n) => sum + n, 0)
   if (!known || known < unknown) return null
-  return languages.find(({ code }) => votes[code] * 3 >= known * 2)?.code ?? null
+  return languages.find(({ code }) => (votes.get(code) ?? 0) * 3 >= known * 2)?.code ?? null
 }

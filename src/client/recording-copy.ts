@@ -1,3 +1,4 @@
+import { localized } from './locales/index.ts'
 import type { Language } from '../languages.ts'
 
 const english = {
@@ -9,6 +10,7 @@ const english = {
 }
 
 export const recordingCopy: Record<Language, typeof english> = {
+  ...localized('recordingCopy'),
   'en-IN': english,
   'kn-IN': {
     meaning: 'ಹೌದು, ಊಟದ ನಂತರ.', label: 'ಕನ್ನಡ · ಮೊದಲೇ ಧ್ವನಿಮುದ್ರಿಸಿದ Sarvam ಧ್ವನಿ',

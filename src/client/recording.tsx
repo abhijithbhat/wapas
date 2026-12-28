@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Language } from '../languages.ts'
+import { htmlLang, type Language } from '../languages.ts'
 import { copy } from './copy.ts'
 import { recordingCopy } from './recording-copy.ts'
 import recording from './sunday-kn.wav?url'
@@ -7,7 +7,7 @@ import recording from './sunday-kn.wav?url'
 export function RecordingLabel({ locale }: { locale: Language }) {
   const t = recordingCopy[locale]
   return <>
-    {locale !== 'kn-IN' && <span className="gloss" lang={locale}>{t.meaning}</span>}
+    {locale !== 'kn-IN' && <span className="gloss" lang={htmlLang(locale)}>{t.meaning}</span>}
     <small id="recording-label">{t.voice} · <span lang="en">Chaitra</span></small>
   </>
 }

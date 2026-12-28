@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { languageInfo, type Language } from '../languages.ts'
+import { htmlLang, languageInfo, type Language } from '../languages.ts'
 import { personalLine } from '../personal.ts'
 import type { PersonalView, VoiceMode } from '../protocol.ts'
 import type { Words } from './copy.ts'
@@ -44,16 +44,17 @@ export function PrivateCheck({ t, personal, selected, change, busy, language, dr
   language: Language; draftVersion: number; check: () => void; play: (() => void) | null; checking: boolean
 }) {
   if (personal?.phase !== 'ready') return null
+  if (!personalLine[language]) return <small>{t.personalMode} · {t.voiceUnavailable}</small>
   const heard = personal.heard
   const checked = personal.checked.includes(language)
   if (checked && selected) return null
   return <div className="voice-options stack">
-    <strong>{t.personalMode} · <span lang={language}>{languageInfo(language).label}</span></strong>
+    <strong>{t.personalMode} · <span lang={htmlLang(language)}>{languageInfo(language).label}</span></strong>
     {checked ? <button className="secondary" disabled={busy}
       onClick={() => void change({ action: 'select', language }, 'personal')}>{t.usePersonal}</button> : <>
       <div>
         <small>{t.checkLine}</small>
-        <blockquote lang={language}>{personalLine[language]}</blockquote>
+        <blockquote lang={htmlLang(language)}>{personalLine[language]}</blockquote>
         <small id="private-check">{t.checkSend}</small>
       </div>
       {heard && heard.language === language && heard.draftVersion === draftVersion

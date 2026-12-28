@@ -1,3 +1,4 @@
+import { localized } from './locales/index.ts'
 import { inspectQuestion } from '../ideas.ts'
 import { asksToVisit, planFor } from '../choices.ts'
 import type { Language } from '../languages.ts'
@@ -89,6 +90,7 @@ const english = {
 
 export type Words = typeof english
 export const copy: Record<Language, Words> = {
+  ...localized('copy'),
   'en-IN': english,
   'kn-IN': {
     practice: 'ಅಭ್ಯಾಸ', textReplies: 'ಪಠ್ಯದಲ್ಲಿ ಉತ್ತರ', locale: 'ಪರದೆಯ ಭಾಷೆ',

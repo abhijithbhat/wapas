@@ -1,4 +1,5 @@
 import type { Language } from './languages.ts'
+import { examples, hasLocalExamples } from './local-examples.ts'
 import type { Form } from './ideas.ts'
 
 // Only offer concrete preferences for everyday choices explicitly present in
@@ -51,7 +52,13 @@ const phrases = {
 }
 const framing = /^(?:would|you|like|do|want|prefer|some|please|or|which|one|what|colour|color|drink|have|ಅಥವಾ|ಅಥವ|ಬೇಕಾ|ಬೇಕೇ|ನಿಮಗೆ|ಯಾವುದು|ಯಾವ|അതോ|അല്ലെങ്കിൽ|വേണോ|വേണമോ|നിനക്ക്|നിങ്ങൾക്ക്|ഏത്|ഏതാണ്)$/iu
 
-function offered(question: string, language: Language) {
+function offered(question: string, language: keyof typeof column) {
+  const q = question.trim().normalize('NFC')
+  const [tea, coffee] = nouns
+  for (const row of Object.values(examples)) {
+    if (q === row.alternatives.normalize('NFC')) return [tea[column[language]], coffee[column[language]]]
+    if (q === row.drink.normalize('NFC')) return [tea[column[language]]]
+  }
   const terms = new Set<string>()
   const words = question.normalize('NFC').toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []
   for (const word of words) {
@@ -71,11 +78,22 @@ export type Plan = {
   wording?: { terms: string[]; patterns: string[] }
 }
 export function asksToVisit(text: string) {
+  const q = text.trim().normalize('NFC')
+  if (Object.values(examples).some(p => [p.sundayQuestion, p.visitQuestion].some(v => v.normalize('NFC') === q))) return true
   return /\b(?:can|shall|may) i (?:come|visit)\b|ಬರಲಾ|ಬರಲಿ|വരട്ടേ|വരാമോ/iu.test(text)
 }
 
+function localPhrases(language: keyof typeof examples) {
+  const p = examples[language]
+  return {
+    greeting: [[p.hello], [p.greeting]], details: [p.details], example: [p.example],
+    time: [p.time, p.day], place: [p.place], choices: [p.choices],
+    other: [p.other], decline: [p.decline], patterns: ['_.'],
+  }
+}
+
 export function planFor(question: string, language: Language, form: Form): Plan | null {
-  const p = phrases[language]
+  const p = hasLocalExamples(language) ? localPhrases(language) : phrases[language]
   if (form === 'unclear') return null
   if (form === 'greeting') return { groups: p.greeting, required: 0 }
   if (form === 'open') {
@@ -85,7 +103,13 @@ export function planFor(question: string, language: Language, form: Form): Plan 
   }
   // A visit can invite a question about time, never automatic assent to a day.
   if (form === 'yes_no' && asksToVisit(question)) return { groups: [[p.time[0]!], p.details], required: 0 }
-  const terms = offered(question, language)
+  let terms: string[]
+  if (hasLocalExamples(language)) {
+    const { tea, coffee } = examples[language]
+    const found = offered(question, 'en-IN')
+    terms = found.every(term => term === 'tea' || term === 'coffee')
+      ? found.map(term => term === 'tea' ? tea : coffee) : []
+  } else terms = offered(question, language)
   if (form === 'alternatives' && terms.length !== 2) return null
   if (form === 'yes_no' && terms.length !== 1) return { groups: [p.details, p.choices], required: 0 }
   const groups = terms.map(term => p.patterns.map(pattern => {

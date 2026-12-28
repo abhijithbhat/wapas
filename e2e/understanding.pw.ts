@@ -3,7 +3,8 @@ import { firstUse } from '../src/client/first-use-copy.ts'
 import { storyCopy } from '../src/client/story-copy.ts'
 import { understandingCopy } from '../src/client/understanding-copy.ts'
 import { translationCopy } from '../src/client/translation-copy.ts'
-import { languageInfo, languages } from '../src/languages.ts'
+import { familyLocales } from './fixtures.ts'
+import { htmlLang, languageInfo, languages } from '../src/languages.ts'
 import { yes } from '../src/translation.ts'
 import { deferred, wav } from '../tests/wav.ts'
 import { ask, pair } from './pair.ts'
@@ -194,7 +195,7 @@ for (const { code } of languages) {
     await fits(page)
   })
 
-  test('private checks at 200% across all listener languages · ' + code, async ({ page, browser }) => {
+  test('private checks at 200% across listener languages · ' + code, async ({ page, browser }) => {
     const family = await browser.newPage()
     const speaker = understandingCopy[code]
     try {
@@ -204,7 +205,7 @@ for (const { code } of languages) {
         await p.setViewportSize({ width: 320, height: 820 })
         await p.addStyleTag({ content: ':root { font-size: 200% }' })
       }
-      for (const { code: from } of languages) {
+      for (const { code: from } of familyLocales(code)) {
         const guest = understandingCopy[from]
         await family.locator('header select').selectOption(from)
         await click(page, copy[code].initiate)
@@ -216,12 +217,12 @@ for (const { code } of languages) {
         await fits(family)
         await click(family, guest.send)
         const panel = page.locator('.check-request')
-        await expect(panel.locator('.check-meaning p')).toHaveAttribute('lang', from)
+        await expect(panel.locator('.check-meaning p')).toHaveAttribute('lang', htmlLang(from))
         await panel.locator('summary').click()
         if (from !== code) {
           await click(page, translationCopy[code].example)
           await expect(panel.locator('textarea')).toHaveValue(speaker.misheard)
-          await expect(panel.locator('textarea')).toHaveAttribute('lang', code)
+          await expect(panel.locator('textarea')).toHaveAttribute('lang', htmlLang(code))
           await panel.locator('textarea').fill('Unshared reading')
           await expect(family.locator('main')).not.toContainText('Unshared reading')
         } else await expect(panel.locator('textarea')).toHaveCount(0)

@@ -581,7 +581,7 @@ test('only one authorized family upload per attempt, no private text or audio on
   expect(await participant.emitWithAck('speak', review)).toBe(false)
   for (const invalid of [
     { Authorization: 'Bearer ' + access.session }, { Origin: 'https://another.invalid' },
-    { 'X-Generation': String(room.generation) }, { 'X-Language': 'hi-IN' },
+    { 'X-Generation': String(room.generation) }, { 'X-Language': 'fr-FR' },
     { 'X-Room': crypto.randomUUID() }, { 'Content-Type': 'audio/mp4' },
   ]) expect((await upload(invalid)).status).toBe(403)
   expect((await upload({}, new Uint8Array(maxQuestionBytes + 1))).ok).toBe(false)

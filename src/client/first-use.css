@@ -60,7 +60,7 @@
   gap: .85rem;
 }
 .first-use .text-link {
-  padding-inline: 0;
+  padding-inline: 3px;
   text-align: start;
   color: var(--green);
   background: none;
@@ -120,6 +120,7 @@ body:has(.guide[open]) { overflow: hidden; }
   .first-use header .picker { margin-left: 0; }
   .first-use .brand { gap: .3rem; font-size: 1.32rem; }
   .first-use .brand svg { width: 32px; height: 32px; }
+  .first-use header .picker .current-language { padding-inline: 36px 32px; font-size: .95rem; }
   .first-use header .picker select { padding-inline: 34px 27px; font-size: .95rem; }
   .first-use header .picker svg { left: 7px; }
   .first-use header .picker::after { right: 10px; }

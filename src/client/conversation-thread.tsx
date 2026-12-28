@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { languageInfo, type Language } from '../languages.ts'
+import { htmlLang, languageInfo, type Language } from '../languages.ts'
 import { originalFor, type Reply } from '../protocol.ts'
 import { visitQuestion } from '../translation.ts'
 import { OriginalLink } from './conversation.tsx'
@@ -17,8 +17,8 @@ function Incoming({ question, locale, pending, held }: {
   const meaning = { sunday: visitQuestion[locale], monday: t.otherDay, tea: t.teaQuestion, coffee: t.otherDrink }
   return <div className="incoming" id={'q-' + question.id}>
     {pending && <small>{copy[locale].pending}</small>}
-    <p lang={question.language}>{question.text}</p>
-    {question.language !== locale && <p className="meaning" lang={locale}>{meaning[question.topic]}</p>}
+    <p lang={htmlLang(question.language)}>{question.text}</p>
+    {question.language !== locale && <p className="meaning" lang={htmlLang(locale)}>{meaning[question.topic]}</p>}
     {question.topic === 'sunday' && locale !== 'en-IN' && <p className="meaning" lang="en-IN">{visitQuestion['en-IN']}</p>}
     {held && <strong className="hold-status" role="status">{t.hold}</strong>}
   </div>
@@ -32,10 +32,10 @@ function Received({ item, view, locale, playback }: { item: Reply; view: FamilyV
     aria-describedby={item.kind === 'reply' ? 'q-' + item.source.id : undefined}>
     <small>{source ? t.replying + ' · ' + storyCopy[locale][source.topic]
       : item.kind === 'message' ? t.newMessage : t.clarification}
-      {' · '}<span lang={item.language}>{languageInfo(item.language).label}</span></small>
+      {' · '}<span lang={htmlLang(item.language)}>{languageInfo(item.language).label}</span></small>
     {original && <div className="reference"><OriginalLink original={original} t={t}/>
-      <span lang={original.language}>{original.text}</span></div>}
-    <blockquote lang={item.language} id={playback ? 'recorded-words' : undefined}>{item.text}</blockquote>
+      <span lang={htmlLang(original.language)}>{original.text}</span></div>}
+    <blockquote lang={htmlLang(item.language)} id={playback ? 'recorded-words' : undefined}>{item.text}</blockquote>
     {playback && source && <Recording locale={locale} questionId={source.id} key={locale + item.sendId}/>}
   </article>
 }

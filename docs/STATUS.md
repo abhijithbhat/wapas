@@ -1,5 +1,37 @@
 # Wapas status
 
+## Stage 10D · Eleven-language family conversations
+
+**Local only, ₹0 additional spend.** No live provider requests, billing changes, voice cloning, publishing, deployment, Git staging, commit or push. Render remains unchanged. The [capability matrix](../README.md#language-capabilities) lists each language, voice pair and public audio limit. [Testing](TESTING.md#stage-10d--multilingual-practice) separates simulated, historical Live and outstanding human checks.
+
+### Implementation
+
+- Retained Kannada, Malayalam and English. Hindi, Tamil and Telugu passed the six-language checkpoint before adding Marathi, Bengali, Gujarati, Punjabi and Odia. The shared configuration drives accepted codes, native and English labels, script checks and two documented stock speakers per language. HTML uses `or-IN` for Odia and the API uses `od-IN`.
+- Both screens and the guided story use native text. Display, input, reading and delivery remain separate. Manual selection survives edits. Hindi and Marathi use conservative word clues alongside script detection. Ambiguous input can fall back to the participant’s preference.
+- A participant can review a private reading, keep the source, correct the wording or approve an exact translation. Same-language replies skip translation. Practice matches a finite set of fictional lines directly. Novel phrasing may be unavailable. Visit and drink prompts demonstrate local editable suggestions. No new public audio. The exact approved Stage 10C Kannada receipt still requires Play.
+- Room access, consent grants, spending limits, stale-event checks and the two-person delivery protocol remain in place. Personal speech is unavailable for the eight additions. A scan of the built client found only the existing Kannada WAV and no Sarvam endpoint, provider key name, subscription header or reference-audio field.
+
+### Verification on Node 24.22.3 and npm 11.5.1
+
+| Local command | Result |
+| --- | --- |
+| `npm test` | 612 passed across 16 files, including 110 direct directions, 11 bypasses, native numerals, mocked Saaras, Prism, 105B, stock speech and failure cases |
+| `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` | 248 passed. All 121 ordered display pairs exercised in the translation suite with two browser contexts. Other controls used the per-language sample described in Testing. |
+| `npm run test:e2e -- --workers=2` with the Chrome filter below | 45 passed, covering the same full matrix, room interruptions, picker layout, recording controls and listener clarification. |
+| `npm run lint`, `npm run typecheck`, `npm run build`, `git diff --check` | Passed. Vite warned about the single 838.54 kB minified JS bundle, 222.75 kB gzip estimate. All locale text loads together. Slow-network cost has not been measured. |
+
+```sh
+npm run test:e2e -- --workers=2 -g 'Practice reading and output|editable Practice examples|language pickers|optional Sunday continuation|the paired recording stays'
+```
+
+Chrome captured 68 local PNGs in the owner’s Desktop folder `Wapas-10D-Review`, outside the repository. The Hindi question, Kannada private reading and draft, approved Hindi reply and original question were visually inspected. No external browser requests or page errors were observed during capture.
+
+### Limits and next manual check
+
+No regression was observed in the tested paths. Human language quality, screen-reader pronunciation, device keyboards, real speech quality, provider acceptance across languages and slow connections remain unverified. The eight new interfaces include machine-assisted text. The negative, script, day and time checks are incomplete by design and cannot replace review. Public Practice never contacts the providers. Only the two earlier Kannada-source translation examples have Live evidence.
+
+Next, use two phones on local Practice with a willing fluent reader. Try Hindi → Kannada → Hindi. Interrupt a Sunday answer with Monday and check the draft stays private. After deliberate review, verify both people identify the same original day and that Monday stays open. Declining or not answering is valid. Use the [bounded owner check](TESTING.md#optional-owner-only-language-check) only under separate approval.
+
 ## Stage 10C · A prerecorded reply in public Practice
 
 **Local changes only, ₹0.** The owner’s Render deployment is unchanged. No provider calls, microphone recordings, personal voice access, credentials, new dependencies, billing changes, deployment, Git staging, commit or push in this stage.

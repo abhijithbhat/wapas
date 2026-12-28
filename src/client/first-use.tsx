@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { languages, type Language } from '../languages.ts'
+import { htmlLang, languages, type Language } from '../languages.ts'
 import { practiceQuestions } from '../translation.ts'
 import { Arrow, LanguageChoice } from './controls.tsx'
 import { copy } from './copy.ts'
@@ -34,7 +34,7 @@ function How({ locale, close }: { locale: Language; close: () => void }) {
     <p>{t.permission}</p>
     <div className="example-note">
       <strong>{tr.practice}</strong>
-      {languages.map(({ code }) => <p lang={code} key={code}>{practiceQuestions[0]![code]}</p>)}
+      {languages.filter(({ code }) => ['kn-IN', 'ml-IN', 'en-IN', locale].includes(code)).map(({ code }) => <p lang={htmlLang(code)} key={code}>{practiceQuestions[0]![code]}</p>)}
       <strong>{t.path}</strong>
       <p>{questionCopy[locale].examples} → {copy[locale].confirm} → {tr.reading} → {tr.example}</p>
     </div>

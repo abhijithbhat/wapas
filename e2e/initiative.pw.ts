@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/client/copy.ts'
-import { languages, type Language } from '../src/languages.ts'
+import { familyLocales } from './fixtures.ts'
+import { interview, visitQuestion, yes } from '../src/translation.ts'
+import { languages, htmlLang, type Language } from '../src/languages.ts'
 import { deferred, ownerFixture, wav } from '../tests/wav.ts'
 import { ask, pair } from './pair.ts'
 
@@ -185,7 +187,7 @@ const samples = {
   'en-IN': ['Is the soil dry?', 'Yes, a little.', 'I have time to plant the seeds today.'],
 } as const
 
-for (const { code } of languages) test('localized hold and independent composition with each family locale · ' + code,
+for (const { code } of languages) test('localized hold and independent composition with family locales · ' + code,
   async ({ page, browser }) => {
     const context = await browser.newContext(phone)
     const family = await context.newPage()
@@ -198,9 +200,10 @@ for (const { code } of languages) test('localized hold and independent compositi
         await screen.addStyleTag({ content: ':root {font-size: 200%}' })
       }
       let count = 0
-      for (const { code: other } of languages) {
+      for (const { code: other } of familyLocales(code)) {
         const guest = copy[other]
-        const [prompt, reply, message] = samples[other]
+        const [prompt, reply, message] = samples[other as keyof typeof samples] ??
+          [visitQuestion[other], yes[other], interview[other]]
         await family.locator('header select').selectOption(other)
         await question(family, prompt, other, other)
         if (count++) await button(page, t.answer).click()
@@ -208,7 +211,7 @@ for (const { code } of languages) test('localized hold and independent compositi
         await button(page, t.hold).tap()
         await expect(page.getByText(t.holding)).toBeVisible()
         await expect(family.locator('.holding')).toContainText(guest.answering)
-        await expect(family.locator('.holding h3')).toHaveAttribute('lang', other)
+        await expect(family.locator('.holding h3')).toHaveAttribute('lang', htmlLang(other))
         for (const screen of [page, family]) {
           expect(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         }
@@ -223,7 +226,7 @@ for (const { code } of languages) test('localized hold and independent compositi
         const box = page.getByRole('textbox', { name: t.myMessage })
         await expect(box).toBeVisible()
         await box.fill(message)
-        await expect(box).toHaveAttribute('lang', other)
+        await expect(box).toHaveAttribute('lang', htmlLang(other))
         const language = page.getByRole('combobox', { name: t.messageLanguage })
         await language.selectOption(other)
         await page.locator('header select').selectOption(other)
@@ -236,9 +239,12 @@ for (const { code } of languages) test('localized hold and independent compositi
         await button(page, t.send).press('Enter')
         const delivered = family.locator('article.message').filter({ hasText: message })
         await expect(delivered.locator('h3')).toHaveText(guest.newMessage)
-        await expect(delivered.locator('blockquote')).toHaveAttribute('lang', other)
+        await expect(delivered.locator('blockquote')).toHaveAttribute('lang', htmlLang(other))
         expect(await family.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       }
+      await button(page, t.end).click()
+      await page.locator('button.end').click()
+      await expect(button(page, t.home)).toBeVisible()
     } finally { await context.close() }
   })
 

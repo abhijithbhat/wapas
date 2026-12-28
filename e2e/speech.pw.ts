@@ -3,7 +3,7 @@ import { ask, pair } from './pair.ts'
 import { deferred, ownerFixture, wav } from '../tests/wav.ts'
 import { personalLine } from '../src/personal.ts'
 import { copy } from '../src/client/copy.ts'
-import { languages } from '../src/languages.ts'
+import { originalLanguages as languages } from './fixtures.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const label = 'Synthetic · Sarvam stock voice'

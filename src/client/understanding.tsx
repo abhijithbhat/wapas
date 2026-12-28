@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Language } from '../languages.ts'
+import { htmlLang, type Language } from '../languages.ts'
 import { checkable, type Original, type Reply, type Understanding } from '../protocol.ts'
 import { maxText, type Room } from '../room.ts'
 import { candidate, practiceTranslation, type Preview } from '../translation.ts'
@@ -14,16 +14,16 @@ type CheckProps = { locale: Language; check: Understanding }
 
 export function QuotedMessage({ original, locale }: Context) {
   return <div className="check-quote">
-    {original.kind === 'reply' && <p lang={original.source.language}>{original.source.text}</p>}
+    {original.kind === 'reply' && <p lang={htmlLang(original.source.language)}>{original.source.text}</p>}
     <small>{understandingCopy[locale].reference}</small>
-    <p lang={original.language}>{original.text}</p>
+    <p lang={htmlLang(original.language)}>{original.text}</p>
   </div>
 }
 
 export function Meaning({ check, locale, family = false }: CheckProps & { family?: boolean }) {
   return <div className="check-meaning">
     <small>{family ? understandingCopy[locale].label : understandingCopy[locale].interpretation}</small>
-    <p lang={check.language}>{check.text}</p>
+    <p lang={htmlLang(check.language)}>{check.text}</p>
   </div>
 }
 
@@ -35,7 +35,7 @@ export function CheckRecord({ check, locale, room, replies, reopen }: CheckProps
   const changed = !checkable(room, replies, check.originalId)
   return <div className="check-record">
     <small>{c.title}</small>
-    <p lang={check.language}>{check.text}</p>
+    <p lang={htmlLang(check.language)}>{check.text}</p>
     <div role="status">
       {check.moment && <p>{c.moment}</p>}
       {check.confirmed && <strong>{c.confirmed}</strong>}
@@ -90,7 +90,7 @@ function PrivateReading({ check, locale, live, allowed, readCheck }: CheckProps 
             {live ? t.translate : t.example}
           </button>
         </>}
-        <textarea id={'check-note-' + check.id} aria-label={c.reading} lang={language}
+        <textarea id={'check-note-' + check.id} aria-label={c.reading} lang={htmlLang(language)}
           maxLength={maxText} placeholder={t.manual} value={preview?.text ?? ''}
           onChange={event => {
             reset()

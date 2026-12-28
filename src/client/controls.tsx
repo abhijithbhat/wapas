@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { languages, type Language } from '../languages.ts'
+import { htmlLang, languageInfo, languages, type Language } from '../languages.ts'
 import type { Invite } from '../protocol.ts'
 import type { Words } from './copy.ts'
 
@@ -13,10 +13,14 @@ export function LanguageChoice({ label, value, change, auto, disabled }: {
     <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
       <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
     </svg>
-    <select aria-label={label} disabled={disabled} value={auto?.active ? 'auto' : value} lang={auto?.active ? undefined : value}
+    <span className="current-language" aria-hidden="true" lang={htmlLang(auto?.active ? undefined : value)}>
+      {auto?.active ? auto.label : languageInfo(value).label}
+    </span>
+    <select aria-label={label} disabled={disabled} value={auto?.active ? 'auto' : value} lang={htmlLang(auto?.active ? undefined : value)}
       onChange={event => event.target.value === 'auto' ? auto?.choose() : change(event.target.value as Language)}>
       {auto && <option value="auto">{auto.label}</option>}
-      {languages.map(l => <option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}
+      {languages.map(l => <option key={l.code} value={l.code} lang={htmlLang(l.code)}
+        label={l.code === 'en-IN' ? l.label : l.label + ' · ' + l.english}>{l.label}</option>)}
     </select>
   </label>
 }

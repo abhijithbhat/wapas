@@ -1,3 +1,4 @@
+import { localized } from './locales/index.ts'
 import type { Language } from '../languages.ts'
 
 const english = {
@@ -18,6 +19,7 @@ const english = {
   resultHint: 'Your first answer and her question are still here. Monday is still open.',
 }
 export const understandingCopy: Record<Language, typeof english> = {
+  ...localized('understandingCopy'),
   'en-IN': english,
   'kn-IN': {
     ask: 'ನಾನು ಅರ್ಥಮಾಡಿಕೊಂಡದ್ದು ಸರಿಯೇ?', title: 'ನಾನು ಸರಿಯಾಗಿ ಅರ್ಥಮಾಡಿಕೊಂಡೆನೇ?',

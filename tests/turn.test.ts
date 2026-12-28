@@ -156,8 +156,9 @@ test('room closure is terminal, including for stale snapshots and async work', (
   expect(turn(state, { type: 'room', room: { ...room, roomId: 'different' } })).toBe(state)
 })
 
-test('all nine interface pairs select independently using native labels', () => {
-  expect(languages.map(item => item.label)).toEqual(['മലയാളം', 'ಕನ್ನಡ', 'English'])
+test('all interface pairs select independently using native labels', () => {
+  expect(new Set(languages.map(item => item.label)).size).toBe(languages.length)
+  expect(languages.slice(0, 3).map(item => item.label)).toEqual(['മലയാളം', 'ಕನ್ನಡ', 'English'])
   for (const a of languages) for (const b of languages) {
     const participant = initialTurn(sunday, a.code)
     const family = initialTurn(sunday, b.code)

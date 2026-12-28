@@ -24,7 +24,7 @@ body {
   overflow: hidden;
   white-space: nowrap;
 }
-:where(h1,h2,h3,p,button,textarea,blockquote,select,input,small,span,summary,strong,label):is(:lang(kn),:lang(ml)) {
+:where(h1,h2,h3,p,button,textarea,blockquote,select,input,small,span,summary,strong,label):not(:lang(en)) {
   line-height: 1.8;
   letter-spacing: normal;
 }
@@ -80,7 +80,18 @@ header {
 }
 .mode::before { display: inline-block; width: .48rem; margin-right: .45rem; vertical-align: .06em; }
 header .picker { margin-left: auto; }
-.picker { position: relative; max-width: 100%; }
+.picker {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: fit-content;
+  min-width: 0;
+  min-height: max(48px, 3rem);
+  max-width: 100%;
+  overflow: clip;
+  border-radius: .9rem;
+}
+.picker:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; }
 .picker svg, button svg {
   fill: none;
   stroke: currentColor;
@@ -112,11 +123,34 @@ select, input, textarea, button {
   padding: .55rem .9rem;
 }
 /* WebKit's default menu button ignores the space reserved for the globe. */
+.picker .current-language {
+  padding: .55rem 46px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+.picker svg, .picker::after { z-index: 1; }
+/* Keep the full bilingual option and native menu for touch and keyboard users.
+   The collapsed view only needs the current native name. */
 .picker select {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  color: transparent;
   -webkit-appearance: none;
   appearance: none;
   min-width: 0;
   padding-inline: 41px 36px;
+}
+.picker option { color: var(--green); }
+@media (forced-colors: active) {
+  .picker .current-language { visibility: hidden; }
+  .picker select { color: CanvasText; }
 }
 textarea { width: 100%; min-height: 7rem; font-size: 1.125rem; }
 select, button { cursor: pointer; }
@@ -225,7 +259,7 @@ header.in-room {
   letter-spacing: -.036em;
 }
 .room h1 { text-wrap: balance; }
-.room h1:is(:lang(ml),:lang(kn)) { font-size: clamp(1.2rem, 4vw, 1.68rem); }
+.room h1:not(:lang(en)) { font-size: clamp(1.2rem, 4vw, 1.68rem); }
 .room .ready-audio { border-inline-start: 4px solid var(--accent); }
 .section-title { font-size: 1.06rem; color: var(--green); margin-top: .25rem; }
 .turn-heading .cover { gap: .36rem; color: var(--green); padding-inline: .4rem; text-decoration: underline; text-underline-offset: .22em; }
@@ -440,7 +474,9 @@ button.jump { text-decoration: underline; text-underline-offset: .2em; color: va
   transform: rotate(45deg);
 }
 .language-toggle[aria-expanded="true"] span:last-child::after { transform: rotate(225deg); margin-bottom: 0; }
-.languages button { padding-inline: .6rem; }
+.languages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.languages button { padding-inline: .6rem; flex-direction: column; gap: .1rem; }
+.languages small { color: inherit; font-weight: normal; }
 .languages button[aria-pressed="true"] { border: 2px solid var(--green); text-decoration: underline; text-underline-offset: .24em; }
 .translation-editor { background: #f2f6f1; padding: .85rem; border-radius: 1rem; }
 .translation-editor small { display: block; }

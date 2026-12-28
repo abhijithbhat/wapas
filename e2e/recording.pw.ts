@@ -100,14 +100,14 @@ test('a different language, edit or Monday never borrows the Sunday voice', asyn
   await expect(page.locator('.recording')).toHaveCount(0)
 })
 
-test('missing audio leaves the paired text and listener check available', async ({ page }) => {
+for (const { code } of languages) test('missing audio leaves the paired text and listener check available · ' + code, async ({ page }) => {
   await page.route('**/*.wav', route => route.abort())
-  await start(page)
-  await approve(page)
-  await press(page, en.play)
-  await expect(page.getByRole('status')).toContainText(audio.failed)
+  await start(page, code)
+  await approve(page, code)
+  await press(page, copy[code].play)
+  await expect(page.getByRole('status')).toContainText(recordingCopy[code].failed)
   await expect(page.locator('.received blockquote')).toHaveText(sundayReply)
-  await press(page, understandingCopy['en-IN'].more)
+  await press(page, understandingCopy[code].more)
   await expect(page.locator('#example-meaning')).toBeVisible()
 })
 

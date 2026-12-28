@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { languages } from '../src/languages.ts'
+import { htmlLang, languages } from '../src/languages.ts'
 import { copy } from '../src/client/copy.ts'
 import { questionCopy } from '../src/client/question-copy.ts'
 import { practiceQuestions, visitQuestion, yes } from '../src/translation.ts'
@@ -69,7 +69,7 @@ for (const [from, to, final] of [
     for (const screen of [page, family]) {
       const pair = screen.locator('.pair.reply')
       await expect(pair.locator('h3')).toHaveText(first)
-      await expect(pair.locator('h3')).toHaveAttribute('lang', from)
+      await expect(pair.locator('h3')).toHaveAttribute('lang', htmlLang(from))
       await expect(pair.locator('blockquote')).toHaveText(final)
       await expect(pair.locator('blockquote')).toHaveAttribute('lang', to)
       await expect(cards(screen, monday)).not.toContainText(final)
@@ -150,12 +150,12 @@ for (const { code } of languages) test('editable Practice examples keep the repl
         const chooser = family.locator('.practice-questions')
         await chooser.getByText(examples.examples).click()
         const choice = chooser.getByRole('button', { name: example[code], exact: true })
-        await expect(choice).toHaveAttribute('lang', code)
+        await expect(choice).toHaveAttribute('lang', htmlLang(code))
         expect(await family.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         await choice.click()
         await expect(family.getByText(examples.checkExample)).toBeVisible()
         await expect(editor(family)).toHaveValue(example[code])
-        await expect(editor(family)).toHaveAttribute('lang', code)
+        await expect(editor(family)).toHaveAttribute('lang', htmlLang(code))
         await expect(button(family, t.confirm)).toBeEnabled()
         await expect(page.getByText(example[code], { exact: true })).toHaveCount(0)
         await button(family, t.confirm).click()
@@ -179,9 +179,9 @@ for (const { code } of languages) test('editable Practice examples keep the repl
 test('language pickers leave space for both icons on the landing, question and reply screens', async ({ page, browser }) => {
   async function checkPicker(screen: Page, selector: string) {
     const picker = screen.locator(selector)
-    for (const code of ['kn-IN', 'ml-IN', 'en-IN']) {
+    for (const { code } of [...languages.filter(l => l.code !== 'en-IN'), ...languages.filter(l => l.code === 'en-IN')]) {
       await picker.selectOption(code)
-      await expect(picker).toHaveAttribute('lang', code)
+      await expect(picker).toHaveAttribute('lang', htmlLang(code))
       const fits = await picker.evaluate(select => {
         const icon = select.closest('label')!.querySelector('svg')!.getBoundingClientRect()
         const box = select.getBoundingClientRect()

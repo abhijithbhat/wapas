@@ -1,22 +1,20 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ask, pair } from './pair.ts'
 import { deferred, wav } from '../tests/wav.ts'
-import { languageInfo, languages, type Language } from '../src/languages.ts'
+import { htmlLang, languageInfo, languages, type Language } from '../src/languages.ts'
 import { copy } from '../src/client/copy.ts'
 import { clarification } from '../src/ideas.ts'
 import { translationCopy } from '../src/client/translation-copy.ts'
-import { practiceTranslation, type Purpose } from '../src/translation.ts'
+import { phrasesFor } from '../src/local-examples.ts'
+import { practiceTranslation, visitQuestion, type Purpose } from '../src/translation.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const en = translationCopy['en-IN']
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true }
 test.use(phone)
-const prompts = {
-  'en-IN': 'Dad, shall I come on Sunday?',
-  'kn-IN': 'ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?',
-  'ml-IN': 'അച്ഛാ, ഞായറാഴ്ച ഞാൻ വരട്ടേ?',
-}
+const prompts = visitQuestion
 const replies = {
+  ...phrasesFor('come'),
   'en-IN': 'Come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬಾ.', 'ml-IN': 'ഞായറാഴ്ച വാ.',
 }
 async function join(page: Page, family: Page) {
@@ -40,6 +38,7 @@ async function verify(page: Page) {
 
 for (const { code } of languages) test('Practice reading and output with each family language at 200% · ' + code,
   async ({ page, browser }) => {
+    test.setTimeout(120_000)
     const context = await browser.newContext(phone)
     const family = await context.newPage()
     const participant = copy[code]
@@ -64,12 +63,12 @@ for (const { code } of languages) test('Practice reading and output with each fa
         await choose(page, 'reading', code)
         const question = page.locator('.source h2')
         await expect(question).toHaveText(prompts[other])
-        await expect(question).toHaveAttribute('lang', other)
+        await expect(question).toHaveAttribute('lang', htmlLang(other))
         const reading = page.locator('.reading textarea')
         if (code !== other) {
           await button(page, labels.example).click()
           await expect(reading).toHaveValue(prompts[code])
-          await expect(reading).toHaveAttribute('lang', code)
+          await expect(reading).toHaveAttribute('lang', htmlLang(code))
         } else await expect(reading).toHaveCount(0)
         await page.locator('article select').selectOption(code)
         const editor = page.getByRole('textbox', { name: participant.draft })
@@ -82,10 +81,10 @@ for (const { code } of languages) test('Practice reading and output with each fa
           await expect(reading).toHaveValue(prompts[code])
           const output = page.getByRole('textbox', { name: labels.preview })
           await expect(output).toHaveValue(replies[other])
-          await expect(output).toHaveAttribute('lang', other)
+          await expect(output).toHaveAttribute('lang', htmlLang(other))
           await expect(button(page, participant.send)).toBeDisabled()
           await expect(page.locator('.comparison p')).toHaveText(replies[code])
-          await expect(page.locator('.comparison p')).toHaveAttribute('lang', code)
+          await expect(page.locator('.comparison p')).toHaveAttribute('lang', htmlLang(code))
           await expect(page.locator('.comparison')).toContainText(labels.unverified)
           await verify(page)
           await expect(page.locator('.comparison')).toContainText(labels.ready)
@@ -103,9 +102,12 @@ for (const { code } of languages) test('Practice reading and output with each fa
         await button(page, participant.send).press('Enter')
         await expect(family.locator('.pair.reply')).toHaveCount(count)
         await expect(family.locator('.pair.reply blockquote').first()).toHaveText(replies[other])
-        await expect(family.locator('.pair.reply blockquote').first()).toHaveAttribute('lang', other)
+        await expect(family.locator('.pair.reply blockquote').first()).toHaveAttribute('lang', htmlLang(other))
       }
       expect(frames.some(frame => frame.includes('"translate"'))).toBe(false)
+      await button(page, participant.end).click()
+      await page.locator('button.end').click()
+      await expect(button(page, participant.home)).toBeVisible()
     } finally { await context.close() }
   })
 
@@ -122,10 +124,10 @@ test('two private profiles have separate shortcuts and drafts, and the participa
     await profiles.locator('summary').click()
     await button(page, en.add).tap()
     await page.getByLabel(en.name).fill('Daughter')
-    await profiles.getByRole('button', { name: 'ಕನ್ನಡ' }).tap()
+    await profiles.locator('select').selectOption('kn-IN')
     await page.getByLabel(en.address).fill('ಮಗಳೇ')
     await page.getByLabel(en.phrase + ' 1').fill('ಭಾನುವಾರ ಬಾ.')
-    await profiles.getByRole('button', { name: 'മലയാളം' }).tap()
+    await profiles.locator('select').selectOption('ml-IN')
     await page.getByLabel(en.address).fill('മോളേ')
     await button(page, en.save).tap()
     await page.locator('article select').selectOption('kn-IN')

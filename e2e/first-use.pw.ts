@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { copy } from '../src/client/copy.ts'
 import { firstUse } from '../src/client/first-use-copy.ts'
 import { storyCopy } from '../src/client/story-copy.ts'
-import { languages } from '../src/languages.ts'
+import { htmlLang, languages } from '../src/languages.ts'
 import { interview, practiceQuestions, visitQuestion, yes } from '../src/translation.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -66,7 +66,7 @@ for (const { code } of languages) test('private example, link, correction and in
   })
   await page.goto('/')
   await choose(page, code)
-  await expect(page.locator('html')).toHaveAttribute('lang', code)
+  await expect(page.locator('html')).toHaveAttribute('lang', htmlLang(code))
   const secondary = button(page, home.start)
   const background = await secondary.evaluate(el => getComputedStyle(el).backgroundColor)
   await secondary.hover()
@@ -75,8 +75,8 @@ for (const { code } of languages) test('private example, link, correction and in
   await tap(home.how)
   await expect(page.getByRole('dialog')).toContainText(home.translate)
   await expect(page.getByRole('dialog')).toContainText(home.evidence)
-  for (const language of languages) {
-    await expect(page.locator('.example-note p[lang="' + language.code + '"]')).toHaveText(practiceQuestions[0]![language.code])
+  for (const language of languages.filter(l => ['en-IN', 'kn-IN', 'ml-IN', code].includes(l.code))) {
+    await expect(page.locator('.example-note p[lang="' + htmlLang(language.code) + '"]')).toHaveText(practiceQuestions[0]![language.code])
   }
   await page.keyboard.press('Escape')
   await expect(button(page, home.how)).toBeFocused()
@@ -107,7 +107,7 @@ for (const { code } of languages) test('private example, link, correction and in
   await tap(room.review)
   await tap(room.send)
   await expect(received.locator('.received.reply blockquote')).toHaveText(yes[code])
-  await expect(received.locator('.received.reply blockquote')).toHaveAttribute('lang', code)
+  await expect(received.locator('.received.reply blockquote')).toHaveAttribute('lang', htmlLang(code))
   await expect(received.locator('.thread-link .incoming').first()).toContainText(visitQuestion['kn-IN'])
   await expect(received.locator('.incoming').last()).toContainText(room.pending)
   await expect(received.locator('.hold-status')).toHaveCount(0)

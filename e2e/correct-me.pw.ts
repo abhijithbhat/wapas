@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ask, pair } from './pair.ts'
 import { deferred, ownerFixture, wav } from '../tests/wav.ts'
-import { languageInfo, languages, type Language } from '../src/languages.ts'
+import { familyLocales } from './fixtures.ts'
+import { phrasesFor } from '../src/local-examples.ts'
+import { languages, htmlLang, languageInfo, type Language } from '../src/languages.ts'
 import { copy } from '../src/client/copy.ts'
 import { translationCopy } from '../src/client/translation-copy.ts'
 import { roomLifetime } from '../src/server/guard.ts'
@@ -141,9 +143,10 @@ test('standalone clarification preserves both drafts, cancels, survives reconnec
   })
 
 const wording = {
+  ...phrasesFor('polite'),
   'en-IN': 'Please come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬನ್ನಿ.', 'ml-IN': 'ഞായറാഴ്ച വരൂ.',
 }
-for (const { code } of languages) test('clarify at 200% with each family language · ' + code,
+for (const { code } of languages) test('clarify at 200% with family languages · ' + code,
   async ({ page, browser }) => {
     const context = await browser.newContext(phone)
     const family = await context.newPage()
@@ -158,7 +161,7 @@ for (const { code } of languages) test('clarify at 200% with each family languag
         await screen.addStyleTag({ content: ':root {font-size: 200%}' })
       }
       let count = 0
-      for (const { code: other } of languages) {
+      for (const { code: other } of familyLocales(code)) {
         await family.locator('header select').selectOption(other)
         const correct = button(page, t.correctMe)
         expect((await correct.boundingBox())!.height).toBeGreaterThanOrEqual(48)
@@ -182,11 +185,14 @@ for (const { code } of languages) test('clarify at 200% with each family languag
           await expect(delivered).toHaveCount(count)
           await expect(delivered.first().locator('h3')).toHaveText(copy[lang].clarification)
           await expect(delivered.first().locator('blockquote')).toHaveText(wording[other])
-          await expect(delivered.first().locator('blockquote')).toHaveAttribute('lang', other)
+          await expect(delivered.first().locator('blockquote')).toHaveAttribute('lang', htmlLang(other))
           expect(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         }
         await expect(correct).toBeFocused()
       }
+      await button(page, t.end).click()
+      await page.locator('button.end').click()
+      await expect(button(page, t.home)).toBeVisible()
     } finally { await context.close() }
   })
 

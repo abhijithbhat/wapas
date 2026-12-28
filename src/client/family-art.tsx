@@ -1,4 +1,6 @@
-import type { Language } from '../languages.ts'
+import { yes } from '../translation.ts'
+import { storyCopy } from './story-copy.ts'
+import { htmlLang, type Language } from '../languages.ts'
 
 // Portraits share the same coordinates in the windows and in the conversation.
 function Daughter() {
@@ -165,15 +167,12 @@ function Home({ father = false }: { father?: boolean }) {
   </g>
 }
 
-const lines = {
-  'en-IN': ['Sunday?', 'Or Monday?', 'Yes…'],
-  'kn-IN': ['ಭಾನುವಾರ?', 'ಸೋಮವಾರ?', 'ಹೌದು…'],
-  'ml-IN': ['ഞായറാഴ്ച?', 'തിങ്കളാഴ്ച?', 'അതെ…'],
-}
-
 export function FamilyArt({ locale, label }: { locale: Language; label: string }) {
-  const [first, second, answer] = lines[locale]
-  return <svg className="family-art" viewBox="0 0 650 550" role="img" aria-label={label} lang={locale}>
+  const { sunday, monday } = storyCopy[locale]
+  const first = sunday + '?'
+  const second = (locale === 'en-IN' ? 'Or ' : '') + monday + '?'
+  const answer = yes[locale] + '…'
+  return <svg className="family-art" viewBox="0 0 650 550" role="img" aria-label={label} lang={htmlLang(locale)}>
     <g transform="translate(53 24)"><Home/></g>
     <g transform="translate(352 207)"><Home father/></g>
     <g fill="none" stroke="#c75a3a" strokeWidth="3" strokeLinecap="round">
@@ -184,9 +183,9 @@ export function FamilyArt({ locale, label }: { locale: Language; label: string }
     </g>
     <g textAnchor="middle" fill="#154538" fontSize={locale === 'en-IN' ? '29' : '26'} fontWeight="600">
       <path d="M372 34h117a33 33 0 0 1 0 66H380l-31 12 6-21c-25-16-15-57 17-57Z" stroke="#c75a3a" strokeWidth="2.6" fill="#fffcf5"/>
-      <text x="431" y="76">{first}</text>
+      <text x="431" y="76" fontSize={locale === 'ta-IN' ? 18 : undefined}>{first}</text>
       <path d="M438 115h131a30 30 0 0 1 0 60H448l-32 10 5-16c-25-17-12-54 17-54Z" fill="#f4e4cd"/>
-      <text x="504" y="154" fontSize={locale === 'en-IN' ? '26' : '24'}>{second}</text>
+      <text x="504" y="154" fontSize={locale === 'en-IN' ? '26' : locale === 'ta-IN' ? '18' : '24'}>{second}</text>
       <path d="M145 405h117a35 35 0 0 1 28 56l7 22-32-9H145a34.5 34.5 0 1 1 0-69Z" fill="#075947"/>
       <text x="203" y="449" fill="#fffdf6">{answer}</text>
     </g>

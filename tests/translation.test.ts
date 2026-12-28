@@ -1,3 +1,4 @@
+import { examples, phrasesFor } from '../src/local-examples.ts'
 import { expect, test, vi } from 'vitest'
 import { languages, type Language } from '../src/languages.ts'
 import { advance, at, newRoom } from '../src/room.ts'
@@ -6,23 +7,24 @@ import { candidate, practiceTranslation } from '../src/translation.ts'
 import { binding, checks, initialTurn, translationFor, turn, verified, type Turn } from '../src/turn.ts'
 import { deferred } from './wav.ts'
 
-const positive = {
+const positive = { ...phrasesFor('positive'),
   'en-IN': 'Maya will come on Sunday at 5:30.',
   'kn-IN': 'ಮಾಯಾ ಭಾನುವಾರ 5:30ಕ್ಕೆ ಬರುತ್ತಾಳೆ.',
   'ml-IN': 'മായ ഞായറാഴ്ച 5:30ന് വരും.',
 }
-const negative = {
+const negative = { ...phrasesFor('negative'),
   'en-IN': 'Maya will not come on Monday at 5:30.',
   'kn-IN': 'ಮಾಯಾ ಸೋಮವಾರ 5:30ಕ್ಕೆ ಬರುವುದಿಲ್ಲ.',
   'ml-IN': 'മായ തിങ്കളാഴ്ച 5:30ന് വരില്ല.',
 }
 const wrongDay = {
+  ...Object.fromEntries(Object.entries(examples).map(([code, p]) => [code, p.positive.replace(p.sunday, p.monday)])) as Record<keyof typeof examples, string>,
   'en-IN': 'Maya will come on Monday at 5:30.',
   'kn-IN': 'ಮಾಯಾ ಸೋಮವಾರ 5:30ಕ್ಕೆ ಬರುತ್ತಾಳೆ.',
   'ml-IN': 'മായ തിങ്കളാഴ്ച 5:30ന് വരും.',
 }
-const yes = { 'en-IN': 'Yes', 'kn-IN': 'ಹೌದು', 'ml-IN': 'അതെ' }
-const come = { 'en-IN': 'Come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬಾ.', 'ml-IN': 'ഞായറാഴ്ച വാ.' }
+const yes = { ...phrasesFor('yes'), 'en-IN': 'Yes', 'kn-IN': 'ಹೌದು', 'ml-IN': 'അതെ' }
+const come = { ...phrasesFor('come'), 'en-IN': 'Come on Sunday.', 'kn-IN': 'ಭಾನುವಾರ ಬಾ.', 'ml-IN': 'ഞായറാഴ്ച വാ.' }
 const room = { ...newRoom('home'), questions: [{ id: 'sun', revision: 1, language: 'kn-IN', text: 'ಭಾನುವಾರ ಬರಲಾ?' } as const] }
 const fresh = () => initialTurn(room, 'en-IN')
 const signal = () => new AbortController().signal

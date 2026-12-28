@@ -263,7 +263,8 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     const action = { type: preview ? 'pause' : 'approve' } as const
     const next = turn(state, action)
     const key = binding(next)
-    const review = preview && key ? { ...key, voice: 'personal', text: personalLine[key.language] } : next.approval
+    const sample = key && personalLine[key.language]
+    const review = preview ? key && sample && { ...key, voice: 'personal', text: sample } : next.approval
     if (!review) return
     const personal = review.voice === 'personal'
     if (personal) {

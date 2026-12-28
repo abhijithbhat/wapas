@@ -1,3 +1,45 @@
+# Stage 10D · Multilingual Practice
+
+[Language and voice matrix](../README.md#language-capabilities) · [Local configuration](../src/languages.ts) · [Practice phrases](../src/local-examples.ts)
+
+## Observed locally
+
+The [final run](STATUS.md#verification-on-node-24223-and-npm-1151) passed 612 Vitest checks, 248 WebKit cases and 45 targeted Chrome cases. The Chrome subset repeats scenarios from WebKit.
+
+All conversations were fictional. The browser runs used local production assets, separate contexts and synthetic microphone input. No real family session, physical mobile device, native-speaker review or real Sarvam request took place in this stage. Some interface text was drafted offline with [IndicTrans2](https://huggingface.co/zaidwhys/indictrans2-en-indic-dist-200M-ct2-int8) and edited, including the story, review and permission wording. There is no translation model in the app or build. Treat new copy as provisional.
+
+| Check | Expected and observed |
+| --- | --- |
+| First expansion | Added Hindi, Tamil and Telugu first. Initially WebKit exposed overflow from the language picker at 320 px with doubled text. After constraining the select and keeping its visible label compact, all 31 targeted browser cases and 321 unit cases passed before expansion continued. |
+| Translation matrix | [Browser pairs](../e2e/translation.pw.ts) exercised all 121 ordered screen combinations at 320 px and 200% text. For 110 different-language pairs, the original question remained beside the reading. Confirmation of the exact outgoing words was required. The family received those words. Same-language pairs kept the original. No translation socket request was emitted in Practice. |
+| Content guards | [Fixture checks](../tests/translation.test.ts) kept the name, day, negation and 5:30 time across each direction. Changed days, times, lost negation and provider rejection left the draft available. The language sweep exposed a Tamil inflection of Sunday and different ways of saying Monday is undecided. Both now pass the [full Practice phrase check](../tests/multilingual.test.ts). Native decimal digits compare without rewriting input. These checks cannot prove meaning. |
+| Interrupted reply | [Room cases](../e2e/room.pw.ts) used both editable Sunday and Monday questions in each language. Draft text stayed private. Deliberate resumption attached the answer to Sunday, including after family reload. [Guided examples](../e2e/first-use.pw.ts) also exercised interface changes, mixed text and fresh review. |
+| Two people | For each participant language, tested with the same language and with the original Kannada, Malayalam and English family interfaces. [Holding and initiating](../e2e/initiative.pw.ts), [Correct Me](../e2e/correct-me.pw.ts), [confirmation and clarification](../e2e/understanding.pw.ts) and [editable sample transcripts](../e2e/question.pw.ts) kept recipients and source links separate. No Practice clip upload was observed. Silence never confirmed a meaning. |
+| Audio | Every locale exercised the same labelled Kannada recording on the exact Sunday receipt, explicit Play and a deliberately blocked WAV. Text and meaning checks remained available when audio failed. Stock speech fixtures checked two speaker IDs per language and a failed request. Personal synthesis was rejected for the eight additions. |
+| Rendering | Checked browser layout across 320, 360, 390, 430, 768 and 1440 px on the recorded reply, including enlarged text at 320. Chrome captured the home, interruption and paired reply for every language at 390 and 1440 px, plus a two-browser Hindi–Kannada review and delivery. The 68 PNGs are outside Git. Browser dimensions simulate phones. Font availability, IMEs, assistive speech and pronunciation need device checks. |
+
+## Documented contracts and evidence boundary
+
+- [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) lists all 11 language codes. Wapas requests `codemix` for the Indian languages and `transcribe` for English. Tests inject a response and check the request. Recognition accuracy is unknown.
+- [Sarvam Translate v1](https://docs.sarvam.ai/api-reference/text/translate-text) lists the 11 codes for both source and target. The [guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-processing/translation) documents English to Indic, Indic to English and Indic to Indic. Wapas sends one formal request with explicit codes and international numerals. No pivot, automatic retry or mock fallback in Live.
+- [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) supports the configured languages. The [voice catalogue](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices) contained all 22 selected speaker IDs. Odia speaker IDs contain `_or_` and the API expects `od-IN`. The page language is `or-IN`.
+- [Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) and [105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b) describe multilingual coverage in aggregate. The fixtures exercise classification, language-constrained options and the neutral path. The new scripts admit only a small set of exact prompts for suggestions. Unrecognised input stays editable. No per-language provider success is inferred.
+- Earlier Live evidence is limited. One Kannada transcript needed editing, a Kannada stock reply played and Kannada → Malayalam and Kannada → English each returned a translation in separate sessions. The recorded Prism request led to no suggestions and no 105B request. See [Stage 10B](#stage-10b--live-recording). The Practice understanding check is simulated.
+
+## Optional owner-only language check
+
+**Prepared only.** The owner chooses one pair and explicitly authorises one local check. Skip it if any condition is uncertain. Never use the hosted room, an external tester’s recording, personal synthesis, billing or top-ups.
+
+1. Privately check [Indus](https://indus.sarvam.ai/), [pricing](https://www.sarvam.ai/api-pricing) and account access. Require at least 105 existing spendable credits, 100 protected, no concurrent usage and no automatic payment. Follow [local key handling](SMOKE.md#before-enabling-live). The five-credit process estimate cannot enforce an account-wide spending cap.
+2. Use one interactive `npm run dev` process on loopback. Check `status` for Practice and zero attempts. Create one room and join it yourself in a separate private window with synthetic playback permission. Keep the operator code private.
+3. Enter `translate <code> verified-5` once in that terminal. On the family side separately allow translation of questions and checks. Send the fictional Hindi question “पापा, क्या मैं रविवार को आऊँ?”. Request one private Kannada reading. Check Sunday and compare with the original.
+4. Type “ಭಾನುವಾರ ಬಾ.” in Kannada. Request one Hindi translation. Verify the day, meaning and address and explicitly approve the exact words only if correct. Optionally use **Speak** once with the selected Hindi stock voice, then **Play** on the family device. Otherwise send text or stop. This path uses at most two translations and one synthesis. Do not expect an exact provider response.
+5. **Check status after every request.** Stop on failure, questionable wording, unexpected usage or any doubt. Type `off`, then `status`. Confirm Practice, end the room and reconcile the balance privately. Stop within five minutes. No retries or counter resets. Record only language direction, pass or failure and whether correction was needed.
+
+For a separately chosen recognition or suggestions check, replace steps 3–4 with **one** [listen check](QUESTIONS.md) using a short voluntary fictional question or **one** [ideas check](SUGGESTIONS.md) using the local tea/coffee prompt. Use only the corresponding grant and permissions. Skip these when doing the translation check. Never repeat across all languages under one authorisation.
+
+**Next voluntary check.** On two phones in Practice, invite a fluent reader to inspect the provisional prompts, type a fictional Sunday invitation and interrupt with Monday. Have the other person keep or change the day, decline or stay silent. Ask which question the received reply answered and whether the other plan is still open. Check the listener can ask for clarification. Do not collect names, audio or message text.
+
 # Stage 10C · One-device Practice audio
 
 ## Evidence reviewed locally

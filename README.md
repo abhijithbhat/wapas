@@ -16,9 +16,9 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Practice is the default.** Create a temporary room, share a single-use family invitation and exchange typed questions and replies. Private drafts survive interruptions, cancellations and corrections in the open tab. Practice needs no key, microphone or paid service.
 
-**Stage 03 adds optional stock speech.** With family playback consent and a short local operator grant, the participant can review the question, exact reply, language and speaker and select **Speak**. Both screens label the voice **Synthetic · Sarvam stock voice**. The Bulbul v4 Flash path has passed mocked checks in all three languages. [Stage 10B](docs/TESTING.md#stage-10b--live-recording) captured one live Kannada stock playback. Broader quality and account usage remain unverified.
+**Stage 03 adds optional stock speech.** With family playback consent and a short local operator grant, the participant can review the question, exact reply, language and speaker and select **Speak**. Both screens label the voice **Synthetic · Sarvam stock voice**. The Bulbul v4 Flash path has passed mocked checks in all eleven languages. [Stage 10B](docs/TESTING.md#stage-10b--live-recording) captured one live Kannada stock playback. Broader quality and account usage remain unverified.
 
-**Stage 04 adds a private, optional [personal voice check](docs/PERSONAL.md).** It is disabled by default. Only the owner can enable it locally, consent to use their own recording, check each language and choose **Synthetic · Personal voice**. Every personal check and spoken personal reply sends the recording and displayed words to Sarvam. The flow has passed tests with stubs. Real intelligibility still needs an owner’s assessment in each language.
+**Stage 04 adds a private, optional [personal voice check](docs/PERSONAL.md).** It is disabled by default. Only the owner can enable it locally, consent to use their own recording, check a supported language and choose **Synthetic · Personal voice**. Every personal check and spoken personal reply sends the recording and displayed words to Sarvam. The flow has passed tests with stubs. Real intelligibility still needs an owner’s assessment in each language.
 
 **Stage 05 adds [spoken questions](docs/QUESTIONS.md).** The family member can hold to talk or tap to start and stop. Opening **Ask by voice** pauses any unsent reply. After recording up to 15 seconds, review the clip. Practice keeps it on the device and offers labelled example text. A separate local owner grant enables **Transcribe** with Saaras v4. Check the editable words before **Send question**. You can always cancel or type. Real recognition quality remains unverified.
 
@@ -34,13 +34,31 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
-| Language | Native label | Locale | Default voice | Alternative |
-| --- | --- | --- | --- | --- |
-| Kannada | ಕನ್ನಡ | `kn-IN` | Chaitra | Chetan |
-| Malayalam | മലയാളം | `ml-IN` | Anagha | Midhun |
-| English | English | `en-IN` | Sanchita | Dev |
+## Language capabilities
 
-Each person chooses their own display language. [Auto](src/detect.ts) checks the participant’s reply locally using native scripts and common words, including some Romanized Kannada and Malayalam. With mixed or ambiguous input such as “OK”, it uses the participant’s preferred language when there is no clear match. It preserves the exact wording.
+Choose the globe menu for the screen language. Each person controls their own device. The question or reply input, private reading and outgoing language have separate controls. The menu shows native and English names. The draft stays in its original wording. **Read question in** and **Send in** each use a single direct route. The listener receives only the approved wording.
+
+| Language and code | Screen, guided Practice and family controls | Direct translation targets | Saaras | Bulbul stock voices | Public audio in that language |
+| --- | --- | --- | --- | --- | --- |
+| മലയാളം · Malayalam `ml-IN` | Tested | 10 · fixtures | Codemix | Anagha / Midhun | Text only |
+| ಕನ್ನಡ · Kannada `kn-IN` | Tested | 10 · fixtures | Codemix | Chaitra / Chetan | One prerecorded reply |
+| English `en-IN` | Tested | 10 · fixtures | Transcribe | Sanchita / Dev | Text only |
+| हिन्दी · Hindi `hi-IN` | Tested | 10 · fixtures | Codemix | Aditya / Kavya | Text only |
+| தமிழ் · Tamil `ta-IN` | Tested | 10 · fixtures | Codemix | Vijay / Meenakshi | Text only |
+| తెలుగు · Telugu `te-IN` | Tested | 10 · fixtures | Codemix | Charan / Kavitha | Text only |
+| मराठी · Marathi `mr-IN` | Tested | 10 · fixtures | Codemix | Nilesh / Ishita | Text only |
+| বাংলা · Bengali `bn-IN` | Tested | 10 · fixtures | Codemix | Arnab / Roopa | Text only |
+| ગુજરાતી · Gujarati `gu-IN` | Tested | 10 · fixtures | Codemix | Bhavik / Pooja | Text only |
+| ਪੰਜਾਬੀ · Punjabi `pa-IN` | Tested | 10 · fixtures | Codemix | Anand / Harpreet | Text only |
+| ଓଡ଼ିଆ · Odia `od-IN` | Tested | 10 · fixtures | Codemix | Niranjan / Rashmita | Text only |
+
+**Tested** covers local browser and fixture checks of typing, question binding across interruptions, Hold My Turn, independent messages, Correct Me and listener checks. Practice offers local suggestions for familiar questions such as visits and tea or coffee. New scripts use a small set of exact prompts. Other wording can get no suggestions. Anyone can type, edit, decline or stay silent. Only an explicit confirmation counts.
+
+**Speech and translation** columns show documented provider contracts tested with substitutes. All interfaces can play the same [prerecorded Kannada stock line](docs/PRACTICE-AUDIO.md) after approval and Play. Room replies in Practice are text. Practice transcription is labelled sample text. Private Live uses Saaras, Translate and Bulbul only with the relevant grant and permissions. Prism and 105B returned scripted responses in these tests. Their behaviour in each language needs Live verification. Personal voice checks remain restricted to Kannada, Malayalam and English.
+
+Odia uses `od-IN` with Sarvam and `or-IN` in HTML. Hindi and Marathi share Devanagari. Ambiguous words may keep the preferred language. Check the label and change it manually when needed. The eight new translations need human language review. See [test evidence and the optional owner check](docs/TESTING.md#stage-10d--multilingual-practice).
+
+[Auto](src/detect.ts) checks the participant’s reply locally using native scripts and common words, including some Romanized Kannada and Malayalam. With mixed or ambiguous input such as “OK”, it uses the participant’s preferred language when there is no clear match. It preserves the exact wording.
 
 Choose a language manually to keep it through edits to that draft. Select **Auto** to check the words again. **Change voice** remembers your stock choice separately for each language in this browser. Editing the text, language or voice cancels pending speech. Only **Speak** sends a spoken reply to the family.
 
@@ -75,6 +93,8 @@ Use two browser windows. In the current build, select **Create room**, then **Co
 | 3 · Family | Select **New question** and ask “Actually, should I come on Monday instead?” | Sending pauses as soon as input starts. The hold and the draft stay with Sunday. |
 | 4 · Participant | Choose **Continue reply**, edit to “ഞായറാഴ്ച വാ.” (Come on Sunday.) and select **Send text**. | The family sees the reply beside Sunday. Monday stays pending. |
 | 5 · Participant | Choose **I want to say something**, type “How was your interview today?” and select **Send text**. | The family sees a separate **New message**. Monday is still pending. |
+
+For the Hindi and Kannada example, send “पापा, क्या मैं रविवार को आऊँ?” with Hindi selected on the family device. On the participant device, choose Kannada for reading and try the Practice preview. Type “ಭಾನುವಾರ ಬಾ.” in Kannada, choose Hindi for output and preview “रविवार को आओ।” Check the original, meaning, address and exact words before sending. The original Hindi question should still be attached.
 
 To try the same interruption across languages, set the question language to Kannada in step 1. Choose **Read question in** and select Malayalam, then **Try a Practice example**. In step 4, choose English under **Send in** to [review the optional translation](docs/TRANSLATION.md).
 
@@ -119,7 +139,7 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 ## Verified results
 
-See [Stage 10C evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
+See [Stage 10D evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
 
 | Check | Stage 01 checkpoint | Stage 06 checkpoint |
 | --- | --- | --- |
@@ -130,13 +150,13 @@ See [Stage 10C evidence and remaining checks](docs/STATUS.md) for the current bu
 | `npm run test:e2e` · Playwright | Added later | 66 passed in Chrome |
 | [Stage 06 WebKit checks](docs/STATUS.md) | Added later | 66 passed |
 
-The browser tests cover the Sunday interruption, all nine display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all six stock speakers, manual overrides, consent, private language checks, explicit Play, blocked playback, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
+The browser tests cover the Sunday interruption, all 121 display-language pairs, corrections, role restrictions, tab isolation and offline draft recovery. Speech tests use synthetic examples, mocked provider responses and generated PCM fixtures. They cover Auto, all 22 stock speakers, manual overrides, consent, private language checks, explicit Play, blocked playback, cancellation, provider failure and revocation. Physical phones, screen readers and native keyboard input methods still need hands-on testing.
 
 The Playwright suite builds the app and starts a local production server on port 4173. The speech tests run their own loopback server with a test-only provider substitute. If neither Playwright Chromium nor Chrome on macOS is installed, run `npx playwright install chromium` once. To check Practice on a running development server, use `E2E_BASE_URL=http://localhost:3000 npm run test:e2e -- e2e/room.pw.ts`.
 
 ## Translation limits
 
-Local tests cover all six directions with synthetic fixtures. One Kannada → English and one Kannada → Malayalam request succeeded in separate local sessions. The other four directions and broader quality remain unverified. If the words look wrong, edit the translation or choose **Use my original words**.
+Local tests cover all 110 directions using fictional examples. Earlier local sessions verified one Kannada → English and one Kannada → Malayalam request. The remaining 108 directions and broader language quality have no Live evidence. Unlisted Practice wording returns **Translation unavailable**. If the words look wrong, edit the translation or choose **Use my original words**.
 
 The participant must approve the exact outgoing wording, including any translation. Both people must know when a voice is synthetic. AI must never send or speak on the participant’s behalf without their deliberate action.
 

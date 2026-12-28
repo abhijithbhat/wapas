@@ -1,3 +1,4 @@
+import { examples, phrasesFor } from './local-examples.ts'
 import type { Language } from './languages.ts'
 
 export type Form = 'yes_no' | 'alternatives' | 'open' | 'greeting' | 'unclear'
@@ -29,6 +30,13 @@ const vague = /^(?:it|this|that|what|why|which|how|maybe|ok|yes|really|ಅದು
 
 export function inspectQuestion(text: string) {
   const q = text.normalize('NFC').trim()
+  // For the additional scripts only allow exact, curated, low-risk prompts.
+  // A novel or compound question still has typing and clarification.
+  for (const row of Object.values(examples)) {
+    if (q === row.hello.normalize('NFC')) return 'greeting'
+    if (q === row.alternatives.normalize('NFC')) return 'alternatives'
+    if ([row.visitQuestion, row.sundayQuestion, row.drink, row.interview].some(v => q === v.normalize('NFC'))) return 'question'
+  }
   if (!q || q.length > 220 || !/^[\p{L}\p{M} ,’'-]+[.!?]?$/u.test(q) ||
       /[^\p{Script=Kannada}\p{Script=Malayalam}a-zA-Z\p{M} ,’'\-.!?]/u.test(q) ||
       vague.test(q) || blocked.some(rule => rule.test(q))) return null
@@ -40,5 +48,6 @@ export function inspectQuestion(text: string) {
 }
 
 export const clarification: Record<Language, string> = {
+  ...phrasesFor('clarify'),
   'en-IN': 'Could you clarify?', 'kn-IN': 'ಸ್ವಲ್ಪ ವಿವರಿಸುತ್ತೀರಾ?', 'ml-IN': 'ഒന്ന് വിശദീകരിക്കാമോ?',
 }

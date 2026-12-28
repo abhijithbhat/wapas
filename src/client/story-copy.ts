@@ -1,3 +1,4 @@
+import { localized } from './locales/index.ts'
 import type { Language } from '../languages.ts'
 
 const english = {
@@ -26,6 +27,7 @@ const english = {
 }
 
 export const storyCopy: Record<Language, typeof english> = {
+  ...localized('storyCopy'),
   'en-IN': english,
   'kn-IN': {
     device: 'ಈ ಸಾಧನದಲ್ಲಿ ಮಾತ್ರ', you: 'ನೀವೇ ಅಪ್ಪ.', prompt: 'ಉತ್ತರ ಆರಿಸಿ ಅಥವಾ ನೀವೇ ಬರೆಯಿರಿ. ಕರಡು ಮಗಳಿಗೆ ಕಾಣುವುದಿಲ್ಲ.',

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { Language } from '../languages.ts'
+import { htmlLang, type Language } from '../languages.ts'
 import type { Access, Command } from '../protocol.ts'
 import { copy } from './copy.ts'
 import { Arrow, InvitePanel, LanguageChoice } from './controls.tsx'
@@ -126,7 +126,7 @@ function App() {
   const t = copy[locale]
   const joining = invite !== null
   const localOperator = location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname)
-  useEffect(() => { document.documentElement.lang = locale }, [locale])
+  useEffect(() => { document.documentElement.lang = htmlLang(locale) }, [locale])
   useEffect(() => {
     function readLink() {
       if (location.hash.startsWith('#family=')) location.reload()

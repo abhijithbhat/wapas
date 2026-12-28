@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { languageInfo } from '../languages.ts'
+import { htmlLang, languageInfo } from '../languages.ts'
 import { maxText, type Question } from '../room.ts'
 import { interview, yes } from '../translation.ts'
 import type { Turn } from '../turn.ts'
@@ -29,7 +29,7 @@ function Draft({ state, question }: { state: Turn; question: ExampleQuestion }) 
   const draft = state.drafts.get(question.id)!
   return <div className="draft-words">
     <strong><Lock/>{copy[state.locale].private} · {storyCopy[state.locale][question.topic]}</strong>
-    <blockquote lang={draft.language}>{draft.text}</blockquote>
+    <blockquote lang={htmlLang(draft.language)}>{draft.text}</blockquote>
     {draft.text === sundayReply && draft.language === 'kn-IN' && state.locale !== 'kn-IN' &&
       <span className="gloss">{recordingCopy[state.locale].meaning}</span>}
   </div>
@@ -48,7 +48,7 @@ function Editor({ state, act, composing, compose, suggestion, question, interrup
     (draft.languageSource !== 'manual' || draft.language === 'kn-IN')
   const sample = !draft.text && <div className="sample">
     <small>{offer ? recording.text : storyCopy[state.locale].use}</small>
-    <button className={offer ? 'outline' : ''} lang={draft.language} disabled={composing} aria-describedby={interrupt && 'scene-hint'} onClick={() => {
+    <button className={offer ? 'outline' : ''} lang={htmlLang(draft.language)} disabled={composing} aria-describedby={interrupt && 'scene-hint'} onClick={() => {
       act(question ? { type: 'select', questionId: question.id, text: suggestion } : { type: 'edit', text: suggestion })
       if (interrupt) interrupt()
       else document.getElementById('practice-draft')?.focus()
@@ -76,7 +76,7 @@ function Editor({ state, act, composing, compose, suggestion, question, interrup
         auto={{ label: t.auto, active: draft.languageSource !== 'manual', choose: () => act({ type: 'language', language: 'auto' }) }}
         change={language => act({ type: 'language', language })}/>
     </div>
-    <textarea id="practice-draft" value={draft.text} maxLength={maxText} lang={draft.language}
+    <textarea id="practice-draft" value={draft.text} maxLength={maxText} lang={htmlLang(draft.language)}
       placeholder={question ? t.free : state.message ? t.writeMessage : t.clarify}
       aria-describedby={question ? 'q-' + question.id : 'scene-hint'}
       onCompositionStart={() => compose(true)}
@@ -94,8 +94,8 @@ function ExactWords({ state, question: q }: { state: Turn; question: ExampleQues
   const draft = state.drafts.get(state.selected!)!
   return <div className="draft-words" id="exact" aria-describedby={q && 'q-' + q.id}>
     <strong>{q ? t.replying + ' · ' + storyCopy[state.locale][q.topic] : state.message ? t.newMessage : t.clarification}</strong>
-    <small>{t.outgoing} · <span lang={draft.language}>{languageInfo(draft.language).label}</span></small>
-    <blockquote lang={draft.language}>{draft.text}</blockquote>
+    <small>{t.outgoing} · <span lang={htmlLang(draft.language)}>{languageInfo(draft.language).label}</span></small>
+    <blockquote lang={htmlLang(draft.language)}>{draft.text}</blockquote>
     {matchesRecording(state) ? <RecordingLabel locale={state.locale}/> : <small>{recordingCopy[state.locale].text}</small>}
   </div>
 }
@@ -240,8 +240,8 @@ function Session({ tea, restart, locale, how, start, working, unavailable, guide
                 suggestion={scene === 'message' ? interview[language] : scene === 'clarify' ? clarify : yes[language]}/>}
         </ConversationThread>}
     {scene === 'interpret' && <div className="check-meaning" id="example-meaning">
-      <small>{t.practice} · {c.label} · <span lang={locale}>{languageInfo(locale).label}</span></small>
-      <p lang={locale}>{c.misheard}</p>
+      <small>{t.practice} · {c.label} · <span lang={htmlLang(locale)}>{languageInfo(locale).label}</span></small>
+      <p lang={htmlLang(locale)}>{c.misheard}</p>
     </div>}
     <div className="story-controls" key={peek ? 'peek' : reviewing ? 'review' : scene}
       onClickCapture={event => {

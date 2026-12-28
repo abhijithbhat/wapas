@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { at, maxQuestions, maxReplies, maxText, targetOf, type Question, type QuestionRef, type Ticket } from '../room.ts'
 import { binding, needsTranslation, outgoing, turn, verified, type Turn, type Action } from '../turn.ts'
 import { clarification } from '../ideas.ts'
-import { languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
+import { htmlLang, languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
 import { checkable, originalFor, type Original, type IdeaPermission, type PersonalView, type Reply, type TranslationPermission, type Understanding, type VoiceMode } from '../protocol.ts'
 import { practiceQuestions, type Purpose } from '../translation.ts'
 import { personalText } from '../personal.ts'
@@ -52,7 +52,7 @@ function VoiceLabel({ language, voice, t }: { language: Language; voice: string;
   const choice = stockVoice(language, voice)
   return <small className="voice">
     <strong>{choice ? t.synthetic : voice === 'personal' ? t.personalMode : t.voiceUnavailable}</strong>
-    {' · '}<span lang={language}>{languageInfo(language).label}</span>
+    {' · '}<span lang={htmlLang(language)}>{languageInfo(language).label}</span>
     {choice && <> · <span lang="en">{choice.name}</span></>}
   </small>
 }
@@ -66,10 +66,10 @@ function Reference({ original, t }: { original: Original; t: Words }) {
   return <div className="reference">
     {original.kind === 'reply' && <>
       <small>{t.originalQuestion}</small>
-      <p lang={original.source.language}>{original.source.text}</p>
+      <p lang={htmlLang(original.source.language)}>{original.source.text}</p>
     </>}
     <OriginalLink original={original} t={t} />
-    <p lang={original.language}>{original.text}</p>
+    <p lang={htmlLang(original.language)}>{original.text}</p>
   </div>
 }
 
@@ -86,11 +86,11 @@ function RoomReplies({ replies, correction, correctMe, t, children, state, check
     const answered = reply.kind === 'clarification' && checks.find(item => item.id === reply.checkId)
     return <article className={'panel pair ' + reply.kind} key={reply.sendId}
       id={'sent-' + reply.sendId} tabIndex={-1}>
-      {reply.kind === 'reply' ? <h3 id={'source-' + reply.sendId} lang={reply.source.language}>{reply.source.text}</h3>
+      {reply.kind === 'reply' ? <h3 id={'source-' + reply.sendId} lang={htmlLang(reply.source.language)}>{reply.source.text}</h3>
         : <h3>{reply.kind === 'message' ? t.newMessage : t.clarification}</h3>}
       {original && <Reference original={original} t={t} />}
       {answered && <Meaning check={answered} locale={state.locale} family={!!checkAction}/>}
-      <blockquote id={'words-' + reply.sendId} lang={reply.language}>{reply.text}</blockquote>
+      <blockquote id={'words-' + reply.sendId} lang={htmlLang(reply.language)}>{reply.text}</blockquote>
       {reply.voice && <VoiceLabel language={reply.language} voice={reply.voice} t={t} />}
       {check && <CheckRecord check={check} room={state.room} replies={replies} locale={state.locale}
         reopen={reopen?.(check.id)}/>}
@@ -217,9 +217,9 @@ export function Family(props: Props & {
     {waiting && (original || source || waiting.kind === 'message') && <section className="panel stack ready-audio" aria-live="polite">
       <h2>{t.listenNow}</h2>
       {original ? <><h3>{t.clarification}</h3><Reference original={original} t={t} /></>
-        : source ? <h3 lang={source.language}>{source.text}</h3> : <h3>{t.newMessage}</h3>}
+        : source ? <h3 lang={htmlLang(source.language)}>{source.text}</h3> : <h3>{t.newMessage}</h3>}
       {waitingCheck && <Meaning check={waitingCheck} locale={locale} family/>}
-      <blockquote id="to-play" lang={waiting.language}>{waiting.text}</blockquote>
+      <blockquote id="to-play" lang={htmlLang(waiting.language)}>{waiting.text}</blockquote>
       <VoiceLabel language={waiting.language} voice={waiting.voice} t={t} />
       <button aria-describedby="to-play" onClick={() => void player.play()}>{t.play}</button>
     </section>}
@@ -239,8 +239,8 @@ export function Family(props: Props & {
         : writing?.microphone && busy ? <p role="status">{t.connecting}</p>
         : checking && writing ? <>
           <div className="check-meaning" id="review-understanding">
-            <small>{checkWords.label} · <span lang={writing.language}>{languageInfo(writing.language).label}</span></small>
-            <p lang={writing.language}>{writing.text}</p>
+            <small>{checkWords.label} · <span lang={htmlLang(writing.language)}>{languageInfo(writing.language).label}</span></small>
+            <p lang={htmlLang(writing.language)}>{writing.text}</p>
           </div>
           <div className="row">
             <button className="outline" disabled={busy} onClick={() => review(null)}>{storyCopy[locale].edit}</button>
@@ -258,7 +258,7 @@ export function Family(props: Props & {
           <LanguageChoice label={t.questionLanguage} value={writing.language}
             change={language => setWriting({ ...writing, language })} />
         </div>
-        <textarea id="question" autoFocus lang={writing.language} value={writing.text}
+        <textarea id="question" autoFocus lang={htmlLang(writing.language)} value={writing.text}
           placeholder={check ? checkWords.label : t.prompt} maxLength={maxText} readOnly={busy && room.input}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
           onChange={e => setWriting({ ...writing, text: e.target.value })} />
@@ -292,7 +292,7 @@ export function Family(props: Props & {
         {!props.live && !full && <details className="practice-questions">
           <summary>{mic.examples}</summary>
           <div className="stack">
-            {practiceQuestions.map(example => <button className="outline" key={example[locale]} lang={locale}
+            {practiceQuestions.map(example => <button className="outline" key={example[locale]} lang={htmlLang(locale)}
               disabled={!canSend} onClick={() => edit(undefined, 'example', example[locale])}>
               {example[locale]}
             </button>)}
@@ -319,7 +319,7 @@ export function Family(props: Props & {
           return <article key={q.id} className={held ? 'panel row holding' : 'panel row'}>
             <div role="status" aria-atomic="true">
               {held && <p>{t.answering}</p>}
-              <h3 id={'pending-' + q.id} lang={q.language}>{q.text}</h3>
+              <h3 id={'pending-' + q.id} lang={htmlLang(q.language)}>{q.text}</h3>
             </div>
             <button className="outline" disabled={!!writing || !canSend}
               aria-describedby={'pending-' + q.id} onClick={() => edit(q)}>{t.correct}</button>
@@ -387,7 +387,7 @@ function ReplyIdeas({ state, t, act, getIdeas, disabled }: Pick<Props, 'state' |
     </div>
     {expanded && status === 'ready' && <div className="stack">
       <small>{t.privateIdeas}</small>
-      <div className="choices" lang={state.drafts.get(key.questionId)!.language}>
+      <div className="choices" lang={htmlLang(state.drafts.get(key.questionId)!.language)}>
         {state.suggestions.map(text => <button className="outline" key={text} disabled={disabled}
           onClick={() => act({ type: 'select', questionId: key.questionId, ideaKey: key, text })}>{text}</button>)}
       </div>
@@ -454,11 +454,11 @@ function Composer(props: Props & { question?: Question; original?: Original; can
   }
   const quickReplies = question && <details className="quick" open={initiallyOpen}>
     <summary>{t.options}</summary>
-    {options.length > 0 && <div className="choices" lang={input}>
+    {options.length > 0 && <div className="choices" lang={htmlLang(input)}>
       {options.map(option => <button className="secondary" disabled={busy || !!draft.text || !!composing} key={option}
         onClick={() => choose(option)}>{option}</button>)}
     </div>}
-    <div className="choices" lang={input}>
+    <div className="choices" lang={htmlLang(input)}>
       {[phrases.repeat, phrases.moment, clarification[input]].map(option => <button className="outline" disabled={busy || !!composing}
         key={option} onClick={() => choose(option, true)}>{option}</button>)}
     </div>
@@ -467,7 +467,7 @@ function Composer(props: Props & { question?: Question; original?: Original; can
     {state.profile !== null && <small>{tr.profiles} · <bdi>{state.profiles[state.profile]!.label}</bdi></small>}
     <div className="row">
       <small className="selection" role="status" aria-atomic="true">
-        {draft.spoken || manual ? t.manualLanguage : t[languageSource]} · <span lang={language}>{label}</span>
+        {draft.spoken || manual ? t.manualLanguage : t[languageSource]} · <span lang={htmlLang(language)}>{label}</span>
         {' · '}{stock ? <strong lang="en">{voice.name}</strong> : selected ? t.personalMode : t.voiceUnavailable}
       </small>
       <button ref={voiceToggle} className="quiet" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
@@ -508,16 +508,16 @@ function Composer(props: Props & { question?: Question; original?: Original; can
           <Reference original={original} t={t} />
           {check && <Meaning check={check} locale={state.locale}/>}
           {retired && <p role="status">{understandingCopy[state.locale].changed}</p>}
-          {changed && <p>{t.corrected} · <span lang={changed.language}>{changed.text}</span></p>}
+          {changed && <p>{t.corrected} · <span lang={htmlLang(changed.language)}>{changed.text}</span></p>}
           <small>{t.clarifyHint}</small>
         </div>
         {original.kind === 'reply' && <TranslationPanel {...controls} purpose="reading" />}
       </> : question ? <>
         <div className="source" id="source-title">
-          <small>{t.replying} · <span lang={question.language}>{languageInfo(question.language).label}</span></small>
-          <h2 id={'question-' + question.id} lang={question.language}>{question.text}</h2>
+          <small>{t.replying} · <span lang={htmlLang(question.language)}>{languageInfo(question.language).label}</span></small>
+          <h2 id={'question-' + question.id} lang={htmlLang(question.language)}>{question.text}</h2>
           {draft.source && draft.source.revision !== question.revision &&
-            <p>{t.earlier} · <span lang={draft.source.language}>{draft.source.text}</span></p>}
+            <p>{t.earlier} · <span lang={htmlLang(draft.source.language)}>{draft.source.text}</span></p>}
           {question.id !== state.room.questions.at(-1)?.id && <p>{tr.earlier}</p>}
         </div>
         <TranslationPanel {...controls} purpose="reading" />
@@ -533,16 +533,16 @@ function Composer(props: Props & { question?: Question; original?: Original; can
     <div className="stack write">
       <div className="row">
         <div><label className="draft-label" htmlFor="draft">{original ? t.clarify : question ? t.draft : t.myMessage}</label>
-          <small>{question && !wide ? t.private : tr.input} · <span lang={input}>{languageInfo(input).label}</span></small>
+          <small>{question && !wide ? t.private : tr.input} · <span lang={htmlLang(input)}>{languageInfo(input).label}</span></small>
         </div>
         <LanguageChoice label={question ? t.language : t.messageLanguage} value={input} disabled={busy || !!composing}
           auto={{ label: t.auto, active: !manual, choose: () => act({ type: 'language', language: 'auto' }) }}
           change={language => act({ type: 'language', language })} />
       </div>
       <Shortcuts {...controls} />
-      {translated && <small>{tr.original} · <span lang={input}>{languageInfo(input).label}</span></small>}
+      {translated && <small>{tr.original} · <span lang={htmlLang(input)}>{languageInfo(input).label}</span></small>}
       <textarea id="draft"
-        aria-describedby="source-title" value={draft.text} lang={input}
+        aria-describedby="source-title" value={draft.text} lang={htmlLang(input)}
         autoFocus={!question} placeholder={check ? understandingCopy[state.locale].prompt : original ? t.clarify : question ? t.free : t.writeMessage}
         maxLength={maxText} readOnly={busy} onChange={e => act({ type: 'edit', text: e.target.value })}
         onCompositionStart={() => {
@@ -576,20 +576,20 @@ function Composer(props: Props & { question?: Question; original?: Original; can
       {translated && <Verification {...controls} disabled={busy || !!composing || editingPreview || pendingVoice}>
         {original ? <Reference original={original} t={t} /> : question ? <>
           <small>{t.replying}</small>
-          <h3 lang={question.language}>{question.text}</h3>
+          <h3 lang={htmlLang(question.language)}>{question.text}</h3>
         </> : <h3>{t.newMessage}</h3>}
         {recipient}
         {live && <VoiceLabel language={language} voice={draft.voice} t={t} />}
       </Verification>}
       {!translated && text.trim() && <div className="outgoing" id="outgoing" tabIndex={-1}>
         {recipient}
-        {question && <p lang={question.language}>{question.text}</p>}
+        {question && <p lang={htmlLang(question.language)}>{question.text}</p>}
         {original && <>
           <small>{t.originalMessage}</small>
-          <p lang={original.language}>{original.text}</p>
+          <p lang={htmlLang(original.language)}>{original.text}</p>
         </>}
-        <small>{original ? t.clarification : question ? t.outgoing : t.newMessage} · <span lang={language}>{label}</span></small>
-        <blockquote lang={language}>{text}</blockquote>
+        <small>{original ? t.clarification : question ? t.outgoing : t.newMessage} · <span lang={htmlLang(language)}>{label}</span></small>
+        <blockquote lang={htmlLang(language)}>{text}</blockquote>
       </div>}
       <div className="row actions">
         {original ? <button className="quiet" disabled={busy}
@@ -724,13 +724,13 @@ export function Participant(props: Props) {
           const draft = drafts.get(q.id)!
           return <article className="panel stack" key={q.id}>
             {q.revision > 1 && <small>{t.corrected}</small>}
-            <h3 id={'question-' + q.id} lang={q.language}>{q.text}</h3>
+            <h3 id={'question-' + q.id} lang={htmlLang(q.language)}>{q.text}</h3>
             {sameQuestion(props.holding, q) && <Hold {...props} question={q} />}
             {draft.text && <div className="held">
               {draft.source && draft.source.revision !== q.revision &&
-                <p>{t.earlier} · <span lang={draft.source.language}>{draft.source.text}</span></p>}
+                <p>{t.earlier} · <span lang={htmlLang(draft.source.language)}>{draft.source.text}</span></p>}
               <small>{t.draft}</small>
-              <blockquote lang={draft.language}>{draft.text}</blockquote>
+              <blockquote lang={htmlLang(draft.language)}>{draft.text}</blockquote>
             </div>}
             <div className="row">
               <button disabled={room.input || switching} className={draft.text ? '' : 'secondary'}
@@ -748,7 +748,7 @@ export function Participant(props: Props) {
       {!editing && !composingMessage && (message
         ? <section className="panel stack">
             <h2>{t.newMessage}</h2>
-            {drafts.get(message.id)?.text && <blockquote className="held" lang={drafts.get(message.id)?.language}>
+            {drafts.get(message.id)?.text && <blockquote className="held" lang={htmlLang(drafts.get(message.id)?.language)}>
               {drafts.get(message.id)?.text}
             </blockquote>}
             <div className="row">

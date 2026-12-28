@@ -3,7 +3,7 @@ import { ask, pair } from './pair.ts'
 import { chat, prism } from '../tests/ideas.ts'
 import { deferred, wav } from '../tests/wav.ts'
 import { copy } from '../src/client/copy.ts'
-import { languages } from '../src/languages.ts'
+import { originalLanguages as languages } from './fixtures.ts'
 import { clarification } from '../src/ideas.ts'
 
 const en = copy['en-IN']

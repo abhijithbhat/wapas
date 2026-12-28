@@ -1,3 +1,4 @@
+import { localized } from './locales/index.ts'
 import type { Language } from '../languages.ts'
 
 const en = {
@@ -22,6 +23,7 @@ const en = {
   insert: 'Tap to add', recipient: 'For', same: 'Same language · Using the original',
 }
 export const translationCopy: Record<Language, typeof en> = {
+  ...localized('translationCopy'),
   'en-IN': en,
   'kn-IN': {
     input: 'ಬರೆಯುವ ಭಾಷೆ', reading: 'ಪ್ರಶ್ನೆ ಓದುವ ಭಾಷೆ', spoken: 'ಮಾತನಾಡುವ ಭಾಷೆ', written: 'ಕಳುಹಿಸುವ ಭಾಷೆ',

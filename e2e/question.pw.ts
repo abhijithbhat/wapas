@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ask, pair } from './pair.ts'
 import { copy } from '../src/client/copy.ts'
+import { languages, htmlLang } from '../src/languages.ts'
+import { familyLocales } from './fixtures.ts'
 import { questionCopy } from '../src/client/question-copy.ts'
 import { questionWave } from '../src/question-audio.ts'
 import { chat, prism } from '../tests/ideas.ts'
@@ -369,8 +371,8 @@ test('recognition provider failure closes Live with a typed fallback and no Prac
   } finally { await context.close(); await server.close() }
 })
 
-for (const user of ['kn-IN', 'ml-IN', 'en-IN'] as const) {
-  test('private Practice samples at 200% with all family languages and participant ' + user, async ({ page, browser }) => {
+for (const { code: user } of languages) {
+  test('private Practice samples at 200% with family languages and participant ' + user, async ({ page, browser }) => {
     const context = await browser.newContext({ hasTouch: true })
     const family = await context.newPage()
     await microphone(family)
@@ -386,11 +388,11 @@ for (const user of ['kn-IN', 'ml-IN', 'en-IN'] as const) {
         await screen.setViewportSize({ width: 320, height: 900 })
         await screen.addStyleTag({ content: ':root { font-size: 200% }' })
       }
-      for (const language of ['kn-IN', 'ml-IN', 'en-IN'] as const) {
+      for (const { code: language } of familyLocales(user)) {
         const t = questionCopy[language]
         await family.locator('header select').selectOption(language)
-        await expect(family.locator('html')).toHaveAttribute('lang', language)
-        await expect(page.locator('html')).toHaveAttribute('lang', user)
+        await expect(family.locator('html')).toHaveAttribute('lang', htmlLang(language))
+        await expect(page.locator('html')).toHaveAttribute('lang', htmlLang(user))
         await button(family, t.voice).tap()
         await expect(page.getByText(copy[user].paused)).toBeVisible()
         await expect(family.getByText(t.practice)).toBeVisible()
@@ -406,7 +408,7 @@ for (const user of ['kn-IN', 'ml-IN', 'en-IN'] as const) {
         await button(family, t.example).tap()
         await expect(family.getByText(t.sample)).toBeVisible()
         await expect(text(family)).toHaveValue(t.fixture)
-        await expect(text(family)).toHaveAttribute('lang', language)
+        await expect(text(family)).toHaveAttribute('lang', htmlLang(language))
         await fits(family)
         await expect(page.getByText(t.fixture, { exact: true })).toHaveCount(0)
         await button(family, copy[language].confirm).tap()
@@ -414,6 +416,9 @@ for (const user of ['kn-IN', 'ml-IN', 'en-IN'] as const) {
         await fits(page)
       }
       expect(uploads).toBe(0)
+      await button(page, copy[user].end).click()
+      await page.locator('button.end').click()
+      await expect(button(page, copy[user].home)).toBeVisible()
     } finally { await context.close() }
   })
 }

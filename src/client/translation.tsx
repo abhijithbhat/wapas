@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { languageInfo, languages, type Language } from '../languages.ts'
+import { htmlLang, languageInfo, languages, type Language } from '../languages.ts'
 import type { TranslationPermission } from '../protocol.ts'
 import { maxText } from '../room.ts'
 import { checks, needsTranslation, readingQuestion, translationFor, verified, type Action, type Turn } from '../turn.ts'
 import type { Profile, Purpose } from '../translation.ts'
+import { LanguageChoice } from './controls.tsx'
 import { copy } from './copy.ts'
 import { translationCopy } from './translation-copy.ts'
 
@@ -20,9 +21,11 @@ function LanguageButtons({ label, language, change, disabled }: {
   label: string; language: Language; change: (value: Language) => void; disabled: boolean
 }) {
   return <div className="choices languages" role="group" aria-label={label}>
-    {languages.map(({ code, label }) =>
-      <button key={code} lang={code} className={code === language ? 'secondary' : 'outline'}
-        disabled={disabled} aria-pressed={code === language} onClick={() => change(code)}>{label}</button>)}
+    {languages.map(({ code, label, english }) =>
+      <button key={code} lang={htmlLang(code)} className={code === language ? 'secondary' : 'outline'}
+        disabled={disabled} aria-pressed={code === language} onClick={() => change(code)}>
+        {label}{code !== 'en-IN' && <small lang="en-IN" aria-hidden="true">{english}</small>}
+      </button>)}
   </div>
 }
 
@@ -39,13 +42,13 @@ function Editor({ state, index, act, disabled, close }: Local & { index: number;
       <input value={label} autoComplete="off" disabled={!!existing} maxLength={48} onChange={e => setLabel(e.target.value)} />
     </label>
     <small>{t.phraseLanguage}</small>
-    <LanguageButtons label={t.phraseLanguage} language={language} change={setLanguage} disabled={disabled} />
+    <LanguageChoice label={t.phraseLanguage} value={language} change={setLanguage} disabled={disabled} />
     <label>{t.address}
-      <input value={entry.address} autoComplete="off" lang={language} maxLength={48}
+      <input value={entry.address} autoComplete="off" lang={htmlLang(language)} maxLength={48}
         onChange={e => setWords({ ...words, [language]: { ...entry, address: e.target.value } })} />
     </label>
     {[0, 1, 2].map(i => <label key={i}>{t.phrase} {i + 1}
-      <input value={entry.phrases[i] ?? ''} lang={language} autoComplete="off" maxLength={100}
+      <input value={entry.phrases[i] ?? ''} lang={htmlLang(language)} autoComplete="off" maxLength={100}
         onChange={e => {
           const phrases = entry.phrases.slice()
           phrases[i] = e.target.value
@@ -100,8 +103,8 @@ export function Shortcuts({ state, act, disabled, target = false }: Local & { ta
   const original = target ? state.preview?.text ?? '' : draft.text
   const t = translationCopy[state.locale]
   return <div className="shortcuts">
-    <small>{t.insert} · <bdi>{profile.label}</bdi> · <span lang={language}>{languageInfo(language).label}</span></small>
-    <div className="choices" lang={language}>
+    <small>{t.insert} · <bdi>{profile.label}</bdi> · <span lang={htmlLang(language)}>{languageInfo(language).label}</span></small>
+    <div className="choices" lang={htmlLang(language)}>
       {options.map(option => {
         const text = original + (original && !/\s$/u.test(original) ? ' ' : '') + option
         return <button key={option} className="outline" disabled={disabled || text.length > maxText}
@@ -134,7 +137,7 @@ export function TranslationPanel(props: Controls) {
     <button ref={toggle} className="language-toggle quiet" aria-expanded={open} disabled={disabled}
       onClick={() => setOpen(!open)}>
       <span>{label}</span>
-      <span>{!chosen && t.original + ' · '}<bdi lang={language}>{languageInfo(language).label}</bdi></span>
+      <span>{!chosen && t.original + ' · '}<bdi lang={htmlLang(language)}>{languageInfo(language).label}</bdi></span>
     </button>
     {open && <LanguageButtons label={label} language={language} disabled={disabled}
       change={value => {
@@ -145,7 +148,7 @@ export function TranslationPanel(props: Controls) {
     {chosen === source && <small>{t.same}</small>}
     {request && <div className="stack translation-editor">
       <div>
-        <strong>{reading ? t.note : t.preview} · <span lang={language}>{languageInfo(language).label}</span></strong>
+        <strong>{reading ? t.note : t.preview} · <span lang={htmlLang(language)}>{languageInfo(language).label}</span></strong>
         <small role="status">{!enabled && status === 'manual' && !preview?.text ? t.unavailable : t[status]}</small>
       </div>
       {enabled && !preview?.text && !pending && <>
@@ -153,7 +156,7 @@ export function TranslationPanel(props: Controls) {
         <button disabled={disabled || state.reading?.origin === 'loading' || state.preview?.origin === 'loading'}
           className="secondary" onClick={() => translate(purpose)}>{live ? t.translate : t.example}</button>
       </>}
-      <textarea lang={language} aria-label={reading ? t.note : t.preview}
+      <textarea lang={htmlLang(language)} aria-label={reading ? t.note : t.preview}
         maxLength={maxText} placeholder={t.manual} value={preview?.text ?? ''} readOnly={disabled}
         onCompositionStart={() => { composing(true); act({ type: 'pause' }) }}
         onCompositionEnd={e => { composing(false); act({ type: 'manual', purpose, text: e.currentTarget.value }) }}
@@ -177,12 +180,12 @@ export function Verification({ state, act, disabled, children }: Local & { child
       {children}
       <div className="comparison">
         <div>
-          <small>{t.original} · <span lang={draft.language}>{languageInfo(draft.language).label}</span></small>
-          <p lang={draft.language}>{draft.text}</p>
+          <small>{t.original} · <span lang={htmlLang(draft.language)}>{languageInfo(draft.language).label}</span></small>
+          <p lang={htmlLang(draft.language)}>{draft.text}</p>
         </div>
         <div>
-          <small role="status">{verified(state) ? t.ready : t.unverified} · <span lang={state.preview.language}>{languageInfo(state.preview.language).label}</span></small>
-          <blockquote tabIndex={-1} id="outgoing" lang={state.preview.language}>{state.preview.text}</blockquote>
+          <small role="status">{verified(state) ? t.ready : t.unverified} · <span lang={htmlLang(state.preview.language)}>{languageInfo(state.preview.language).label}</span></small>
+          <blockquote tabIndex={-1} id="outgoing" lang={htmlLang(state.preview.language)}>{state.preview.text}</blockquote>
         </div>
       </div>
     </div>

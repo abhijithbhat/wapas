@@ -1,3 +1,4 @@
+import { localized } from './locales/index.ts'
 import type { Language } from '../languages.ts'
 
 const english = {
@@ -20,6 +21,7 @@ const english = {
 }
 
 export const firstUse: Record<Language, typeof english> = {
+  ...localized('firstUse'),
   'en-IN': english,
   'kn-IN': {
     headline: 'ಮಾತು ಮುಂದೆ ಸಾಗಿತ್ತು.', still: 'ಅಪ್ಪ ಇನ್ನೂ', last: 'ಉತ್ತರ ಬರೆಯುತ್ತಿದ್ದರು.',

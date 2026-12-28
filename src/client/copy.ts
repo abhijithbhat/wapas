@@ -1,5 +1,5 @@
 import { inspectQuestion } from '../ideas.ts'
-import { planFor } from '../choices.ts'
+import { asksToVisit, planFor } from '../choices.ts'
 import type { Language } from '../languages.ts'
 
 const english = {
@@ -59,7 +59,7 @@ const english = {
   conflict: 'Your draft is still here. Choose which question to answer.',
   pending: 'Pending', replying: 'Replying to', answer: 'Reply to this', back: 'Continue reply',
   earlier: 'Drafted for', corrected: 'Corrected', draft: 'Your draft', free: 'Write your reply…',
-  options: 'Choose or type a reply', language: 'Reply language', send: 'Send text',
+  options: 'Quick replies', language: 'Reply language', send: 'Send text',
   discard: 'Discard', sent: 'Sent replies', latest: 'Latest message', earlierMessages: 'Earlier messages', full: 'This room is full.',
   repeat: 'Please repeat', moment: 'Give me a moment',
   hold: 'Hold my turn', release: 'Release my turn',
@@ -147,7 +147,7 @@ export const copy: Record<Language, Words> = {
     conflict: 'ನಿಮ್ಮ ಕರಡು ಇಲ್ಲಿಯೇ ಇದೆ. ಯಾವ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸಬೇಕೆಂದು ಆಯ್ಕೆಮಾಡಿ.',
     pending: 'ಬಾಕಿ', replying: 'ಈ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರ', answer: 'ಇದಕ್ಕೆ ಉತ್ತರಿಸಿ', back: 'ಉತ್ತರ ಮುಂದುವರಿಸಿ',
     earlier: 'ಈ ಪ್ರಶ್ನೆಗೆ ಬರೆದ ಕರಡು', corrected: 'ತಿದ್ದಲಾಗಿದೆ', draft: 'ನಿಮ್ಮ ಕರಡು', free: 'ನಿಮ್ಮ ಉತ್ತರ ಬರೆಯಿರಿ…',
-    options: 'ಉತ್ತರ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಬರೆಯಿರಿ', language: 'ಉತ್ತರದ ಭಾಷೆ', send: 'ಪಠ್ಯ ಕಳುಹಿಸಿ',
+    options: 'ತ್ವರಿತ ಉತ್ತರಗಳು', language: 'ಉತ್ತರದ ಭಾಷೆ', send: 'ಪಠ್ಯ ಕಳುಹಿಸಿ',
     discard: 'ಕರಡು ಅಳಿಸಿ', sent: 'ಕಳುಹಿಸಿದ ಉತ್ತರಗಳು', latest: 'ಇತ್ತೀಚಿನ ಸಂದೇಶ', earlierMessages: 'ಹಿಂದಿನ ಸಂದೇಶಗಳು', full: 'ಈ ಕೊಠಡಿ ತುಂಬಿದೆ.',
     repeat: 'ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ', moment: 'ಒಂದು ಕ್ಷಣ ಕೊಡಿ',
     hold: 'ನನ್ನ ಸರದಿ ಕಾಯ್ದಿರಿಸಿ', release: 'ನನ್ನ ಸರದಿ ಬಿಡಿ',
@@ -231,7 +231,7 @@ export const copy: Record<Language, Words> = {
     conflict: 'നിങ്ങളുടെ കരട് ഇവിടെത്തന്നെയുണ്ട്. ഏത് ചോദ്യത്തിന് മറുപടി നൽകണമെന്ന് തിരഞ്ഞെടുക്കുക.',
     pending: 'മറുപടി കാത്തിരിക്കുന്നു', replying: 'മറുപടി നൽകുന്നത്', answer: 'മറുപടി നൽകുക', back: 'മറുപടി തുടരുക',
     earlier: 'കരട് എഴുതിയ ചോദ്യം', corrected: 'തിരുത്തി', draft: 'നിങ്ങളുടെ കരട്', free: 'മറുപടി എഴുതുക…',
-    options: 'മറുപടി തിരഞ്ഞെടുക്കുക അല്ലെങ്കിൽ എഴുതുക', language: 'മറുപടിയുടെ ഭാഷ', send: 'എഴുത്ത് അയയ്ക്കുക',
+    options: 'പെട്ടെന്നുള്ള മറുപടികൾ', language: 'മറുപടിയുടെ ഭാഷ', send: 'എഴുത്ത് അയയ്ക്കുക',
     discard: 'കരട് കളയുക', sent: 'അയച്ച മറുപടികൾ', latest: 'അവസാന സന്ദേശം', earlierMessages: 'മുൻ സന്ദേശങ്ങൾ', full: 'ഈ മുറി നിറഞ്ഞു.',
     repeat: 'ഒന്നുകൂടി പറയൂ', moment: 'ഒരു നിമിഷം തരൂ',
     hold: 'എന്റെ ഊഴം നിലനിർത്തുക', release: 'എന്റെ ഊഴം വിടുക',
@@ -266,7 +266,7 @@ export function practiceOptions(question: string, language: Language) {
   const hint = inspectQuestion(question)
   if (!hint) return []
   if (hint === 'question') {
-    return /\b(?:can|shall|may) i (?:come|visit)\b|ಬರಲಾ|ಬರಲಿ|വരട്ടേ|വരാമോ/iu.test(question)
+    return asksToVisit(question)
       ? copy[language].visit : []
   }
   return planFor(question, language, hint)?.groups.map(group => group[0]!) ?? []

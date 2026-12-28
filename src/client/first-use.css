@@ -50,7 +50,9 @@
 @keyframes connect { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .entry-actions { align-self: start; margin-bottom: clamp(.75rem, 20vh - 9rem, 5rem); }
 .try, .footnote { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1.15rem; }
+.try { gap: .5rem 1rem; }
 .try small { font-size: .97rem; }
+.try small span { display: block; font-size: .92rem; }
 .experience {
   padding: 1rem 1.65rem;
   font-size: 1.12rem;
@@ -79,7 +81,6 @@
 }
 .footnote strong { color: #103a31; }
 .service-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .8rem; }
-.service-note small { font-size: .91rem; }
 .landing .footnote { margin-top: clamp(.75rem, 18vh - 8rem, 3rem); }
 .footnote .text-link { font-size: 1rem; }
 .guide {
@@ -128,7 +129,7 @@ body:has(.guide[open]) { overflow: hidden; }
   .opening h1 { font-size: clamp(1.5rem, 6vw, 2rem); }
   .opening h1:lang(en) { font-size: clamp(2.15rem, 9vw, 3rem); }
   .opening p { max-width: 28em; font-size: 1rem; padding-inline: .25rem; margin-top: .9rem; }
-  .family-art { width: min(91%, 23rem); }
+  .family-art { width: min(87%, 23rem); margin-block: .8rem; }
   .try { flex-direction: column; gap: .5rem; }
   .experience { width: 100%; padding: .85rem 1rem; }
   .entry-actions .text-link { text-align: center; font-size: 1rem; margin-top: 0; }

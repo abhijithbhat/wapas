@@ -1,10 +1,10 @@
 # Wapas · HTTPS Practice
 
-**Stage 09B decision for judges — [one Render Free Web Service](#public-practice-on-render-free) in a cardless Hobby workspace.** Judges open the public HTTPS home page without an account. One Node process serves the Stage 09A walkthrough, room API and [WebSockets](https://render.com/docs/websocket) on one port. Keep the generated hostname. No changes to the app, database or domain are needed.
+**Stage 09B decision for judges — [one Render Free Web Service](#public-practice-on-render-free) in a cardless Hobby workspace.** Judges open the public HTTPS home page without an account. One Node process serves the walkthrough, room API and [WebSockets](https://render.com/docs/websocket) on one port. Keep the generated hostname. No changes to the app, database or domain are needed.
 
 Anyone can create rooms and use up the 32 room slots or free hosting allowances. Only holders of a valid invitation or session can access a particular exchange. Share only the home page publicly. Use fictional text. The host terminates TLS and the Wapas server handles conversation content. There is no end-to-end encryption. Hosted Practice has no Sarvam gateway, key, owner controls or personal voice reader.
 
-This is a manual plan. [Local checks](STATUS.md) used a loopback HTTPS proxy. No public URL has been provisioned. Keep the [offline fallback](#offline-fallback-and-live-evidence) ready.
+The owner reported [public Practice on Render](https://wapas-cu1d.onrender.com/). The Stage 10C changes are local only. Keep the [offline fallback](#offline-fallback-and-live-evidence) ready.
 
 ## Public Practice on Render Free
 
@@ -83,9 +83,24 @@ Cloudflare documents [WebSocket proxy support](https://developers.cloudflare.com
 
 [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) includes 100,000 requests/day and 10 ms CPU per invocation. [Durable Objects Free](https://developers.cloudflare.com/durable-objects/platform/pricing/) allows SQLite-backed objects, 100,000 requests and 13,000 GB-s/day. Exceeding free limits can cause failures. Workers [advertises a no-card start](https://www.cloudflare.com/products/workers/), but separate [Access protection](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) via [Zero Trust onboarding](https://developers.cloudflare.com/cloudflare-one/setup/) asks for payment details even on Free. The protected Quick Tunnel uses its own accountless flow.
 
+## Stage 10C · Public Live decision
+
+**Keep public access in Practice.** The [one-device recording](PRACTICE-AUDIO.md) plays without a key. The [hosted entry point](../src/server/index.ts) creates no provider gateway. A visitor cannot spend Sarvam credits through this build. The room link gives someone a seat. It is unsuitable as permission to spend. People can still fill room slots or use hosting allowances.
+
+Private Live uses one short-lived local operator grant. The [gateway](../src/server/gateway.ts) serialises requests and reserves estimated credits before dispatch. Its counters live in one process. [Render Free](https://render.com/docs/free) can sleep after 15 minutes without inbound traffic, restart at any time and lose local file changes. An in-memory counter, a file on that disk or a per-browser quota cannot enforce a lasting account cap.
+
+A future restricted pilot would need all of the following before a real request.
+
+- Authenticate on the server, issue a short-lived owner-approved session and bind it to one room, role and permitted operation. Keep the key server-side. Allow only selected fictional inputs and stock speakers. Retain receiver opt-in and explicit approval for each request.
+- Bound session attempts, input size, rate and concurrent calls. Throttle session creation as well as requests. Reject duplicates and replays. IP throttling alone cannot identify a person.
+- Atomically reserve a conservative upper bound across **all** sessions and workers in durable storage before dispatch, with idempotency across restarts. Keep reservations on cancellation, timeout or uncertain outcome. Reconcile against actual provider usage and protect the reserved balance across other key users.
+- Deny requests when the ledger, price, owner grant or remaining allowance cannot be verified. Require a hard account limit, an owner shutoff and no automatic payments. Test restarts, concurrent attempts and loss of storage first.
+
+No such public path, storage or Render change was added. With the current single free service, leave real calls in owner-controlled local sessions.
+
 ## Two-window smoke test
 
-1. Verify `/healthz` returns `{"ok":true}` and `/api/health` returns `{"mode":"practice"}`. From the home page try **Wapas ಅನುಭವಿಸಿ · Wapas പരീക്ഷിക്കൂ · Experience Wapas**. Check the device-only Practice label, Sunday interruption, deliberate text send and independent message. No room, microphone or provider request should be needed.
+1. Verify `/healthz` returns `{"ok":true}` and `/api/health` returns `{"mode":"practice"}`. From the home page try **ಅಪ್ಪನಾಗಿ ಉತ್ತರಿಸಿ ನೋಡಿ · അച്ഛനായി മറുപടി നൽകൂ · Try replying as Appa**. Follow the [one-device check](PRACTICE-AUDIO.md). Expect a labelled stock clip only after approving the matching Kannada reply to Sunday and choosing Play. Confirm the text-only option, listener check and independent message. No room, microphone or provider request should be needed.
 2. Return home and use **Create room**. Privately pass the family link to a second independent browser and choose **Join as family** within five minutes. Check **Connected** and **Practice · Text replies** on both. In a third window the used invitation must be rejected. No operator code, Live control, personal voice or upload should appear.
 3. On the family screen open the examples below the question controls. Pick one, edit or cancel, then deliberately send Sunday. The participant must see only confirmed wording. Each person can pick a different display language.
 
@@ -100,7 +115,7 @@ Cloudflare documents [WebSocket proxy support](https://developers.cloudflare.com
 
 ## Offline fallback and Live evidence
 
-Stop all connectors first. In a **fresh shell** without hosting variables or keys, run the built app with `HOST=127.0.0.1 PORT=3000 npm start` and open [loopback Practice](http://127.0.0.1:3000) in two independent windows. Keep the operator off. Use the existing local `$HOME/Desktop/Wapas-Demo-Exports/Wapas-Checkpoint-02.mp4` separately as **recorded Live evidence**. The [checkpoint record](STATUS.md#hackathon-checkpoint-2--live-translation-recording) documents one real Kannada → English Sarvam Translate request. It demonstrates neither remote Live nor other language directions. No new call is required.
+Stop all connectors first. In a **fresh shell** without hosting variables or keys, run the built app with `HOST=127.0.0.1 PORT=3000 npm start` and open [loopback Practice](http://127.0.0.1:3000) in two independent windows. Keep the operator off. For **recorded Live evidence**, show the local `Wapas-Live-Demo.mp4` from the [Stage 10B exports](LIVE-DEMO.md) separately. The listener check at the end used Practice. There is also an earlier local `Wapas-Checkpoint-02.mp4`. The [checkpoint record](STATUS.md#hackathon-checkpoint-2--live-translation-recording) documents one real Kannada → English Sarvam Translate request. It demonstrates neither remote Live nor other language directions. No new call is required.
 
 ## Shut down, roll back or rotate
 

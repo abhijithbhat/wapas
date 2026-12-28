@@ -7,6 +7,7 @@
     "node": "^24.11.0"
   },
   "scripts": {
+    "demo:live": "npm run build && node scripts/demo/live.ts",
     "dev": "node src/server/index.ts --dev",
     "test": "vitest run",
     "test:e2e": "playwright test",

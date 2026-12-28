@@ -1,3 +1,74 @@
+# Stage 10C · One-device Practice audio
+
+## Evidence reviewed locally
+
+The [Stage 10B table](#stage-10b--live-recording) records the original outcomes. The sanitised export summary agreed with the recorder’s endpoint, model and voice restrictions. FFprobe identified the 60-second and 30-second H.264/AAC cuts. Both subtitle tracks mark a synthetic Kannada reply. Comparing their decoded audio with the receiver PCM gave normalised correlations above 0.998 at about 41.26 s and 20.47 s respectively. The new WAV reproduces all 33,516 PCM samples exactly. The English narration was generated offline. Neither that narration nor the Malayalam translation is a Sarvam speech sample.
+
+The only historic Content Studio match in tracked changes across local refs was a Stage 09A note reporting no integration. The current private voice path uses `/voices/clone`. No Studio client, fixture, request or removal was found. Use of a separate dashboard outside the project cannot be established from this evidence.
+
+## Automated checks on the local production build
+
+| Expected | Observed |
+| --- | --- |
+| Choose the Sunday reply deliberately | The original text route takes four actions. The recorded route takes five including Play. Sunday, the exact Kannada line and the labelled stock voice appeared before approval. The receipt followed Sunday directly, leaving Monday pending. |
+| No stale or unrelated sound | [Unit checks](../tests/recording.test.ts) rejected a changed revision, voice, manual language, added space, independent message, tea and Monday. The immutable review became unusable after a change. A pending listener check retired the clip. |
+| Real WAV in all three display languages | [Browser checks](../e2e/recording.pw.ts) saw no audio fetch before Play. The browser decoded the same 1.52 s local Kannada recording, paused, resumed, reached Replay and stopped. The optional check and clarification still worked. No live synthesis or human comprehension test occurred. |
+| Blocked or delayed sound | Aborting the WAV request left the reply and listener controls usable. Simulated delayed playback promises settled after Stop, guide, locale, page exit and correction without retaining a source or starting overlapping audio. |
+| Keep manual options available | An early version hid the quick replies when an injected suggestion failure ended the grant. A second check caught permission arriving after the question. Initial disclosure now follows the presence of the suggestion controls, independent of when the family opts in or the grant ends. The cases passed on rerun. |
+| Two-device Practice | Separate contexts exercised all nine display pairings, the six translation directions with local examples or fixtures, mixed scripts, holding, returning, changing the day, correction, silence, independent messages, reconnect, duplicate sends and listener checks. Local 10B rehearsal used test responses. |
+| Narrow layouts | At 390 × 844 with the same short English question and draft, the top of the send row moved from 1,206 to 779 CSS px. The full row ended at 833 px. Longer native-script messages still need vertical scrolling. Checks included 320, 360, 390, 430, 768 and 1440 px, keyboard input, a reduced viewport, touch and 200% text. |
+| Hosted Practice stays local | A temporary loopback harness ran the production server with a fixed test HTTPS origin, forwarded headers and hosted CSP. Server fetch and outbound sockets were blocked and counted. The browser routed only that origin to loopback. Across three guided journeys, zero off-origin requests, zero server egress attempts, zero browser API requests or room sockets, and three same-origin WAV loads after Play. A separate health check reported Practice. The built client contained one WAV and no Sarvam endpoint, key name or auth-header marker. |
+| Automated accessibility | axe reported zero violations on 27 guided views across ಕನ್ನಡ, മലയാളം and English at 360 px, plus 12 English desktop and phone views including the connected editor. This does not establish accessibility certification or real-device usability. |
+
+The expanded keyboard suite initially left rooms reserved for reconnect. The tests now end their own rooms and wait for the final send acknowledgement before confirming closure. An early Chrome run missed that acknowledgement during teardown at 320 px. The corrected check passed. Production limits are unchanged. Before and after screenshots are outside the repository in `~/Desktop/Wapas-10C-Review/`. Only the fictional screens were captured.
+
+## Next voluntary check
+
+Give a new visitor ten seconds on the home page. Ask who the product helps and which problem they expect it to solve. Without prompting a day, invite them to reply as Appa, listen if they choose, and explain what the daughter knows and what remains open. Ask them to change the wording, pause or decline, and try Quick replies in a two-phone Practice room. Use only fictional plans. Do not record people, assume understanding from silence or count automated actions as human completion times. Repeat in each preferred language.
+
+# Stage 10B · Live recording
+
+**One scripted exchange on loopback with genuine provider calls.** Two independent Chrome sessions ran the compiled client. A locally synthesised Kannada line entered Wapas through a virtual microphone and the browser’s native recorder. The input was auditioned before submission. A local prompt mismatch during setup was corrected before any dispatch. The four real requests below were each made once, with no provider retries. No physical microphone, participant interview, real family data or personal voice was involved.
+
+| Step | Expected | Actual |
+| --- | --- | --- |
+| Saaras | Produce a private editable transcript. | HTTP 200 in 449 ms to headers. The 3.36-second synthetic input yielded the Sunday term. Word correction was needed before sending. The film shows reviewed wording. |
+| Sarvam Translate | Retain Kannada and read the visit question privately in Malayalam. | HTTP 200 in 1,361 ms to headers. The reading asked about coming on Sunday. No outgoing translation was needed for the Kannada draft. |
+| Prism and optional 105B | Withhold suggestions unless classification and validation allow them. | Prism HTTP 200 in 134 ms to headers. Wapas recorded one neutral result. No 105B request or accepted suggestion. A separate scripted reply was chosen. The specific cause of the neutral result is unknown. |
+| English interruption | Preserve the original target and keep the unsent words private. | The family view lacked the draft. The held card matched the original Kannada Sunday question and reply. Review again showed Sunday, exact Kannada words and the named stock voice before Speak. |
+| Bulbul | Deliver only after approval and a separate Play action. | HTTP 200 in 330 ms to headers. Chaitra’s 1.52-second stock clip matched the approved ticket. The receiving session reported playback start and finish. The played audio was checked before export. |
+| Listener check | Avoid assuming that the listener understood the day. | After Live ended, the listener explicitly checked Monday in English. The speaker chose to clarify Sunday after lunch. Both histories showed the clarification and left Monday undecided. This segment is labelled Practice. |
+
+Four attempts and four estimated credits were reserved. No observed HTTP errors. No actual account debit or remaining balance is claimed. The figures above exclude body parsing, user review and playback. The private export summary contains aggregate counts, product, status, timing and outcome only.
+
+**Edited evidence.** The full cut uses the 13 consented fictional application crops and the home illustration. The social cut condenses them. Synthetic English narration is separate from the original Kannada Bulbul audio. Both destination videos passed full decoding, stream and frame checks, with valid English subtitle intervals and a 1920 × 1080 thumbnail. No raw transcript, browser link, terminal, room code or stock question recording was included. The local edit adds tap markers and a waveform outside the application logic. Editorial timing cannot measure application latency.
+
+**Product follow-up.** The result suggests a useful integration check for Sarvam developers. Provide a worked Kannada visit-question example mapping Prism’s choice and probabilities to a conservative abstention rule. On the Wapas side, distinguish a schema rejection, ambiguous form and confidence veto using aggregate counters. The present data cannot attribute the neutral outcome to a provider defect. One corrected synthetic recording cannot establish recognition accuracy for people.
+
+# Stage 10B · Controlled recording rehearsal
+
+**Evidence boundary.** Playwright used a compiled loopback app, two independent browser contexts, actual room sockets, artificial microphone input, local provider fixtures and a short alternating PCM test signal. This verifies the browser, server and editing path. No real audio quality, language fidelity, provider latency, physical device or user comprehension was assessed. [Owner procedure](LIVE-DEMO.md) describes the interactive alternative.
+
+## Expected and observed
+
+| Condition | Expected behaviour | Observed in automated checks |
+| --- | --- | --- |
+| Visit question in ಕನ್ನಡ, മലയാളം or English | Allow a context-specific time question while rejecting an invented commitment. | Three new tests failed on the previous suggestion rules. All passed with the visit rule shared across the three languages. This was a Wapas validation gap. |
+| Two-window owner rehearsal | Review the transcript privately, read in Malayalam and offer editable options. | Simulated Saaras returned the wrong day. Review corrected it to Kannada Sunday before sharing. A private Malayalam reading and a validated Prism/105B fixture set were displayed. No automatic draft selection. |
+| Monday interrupts the draft | Only Appa can resume Sunday, approve exact Kannada words and select the voice. | Both the held text and its Sunday source matched. The family window lacked the draft. Play offered Chaitra and received the exact fixture PCM. One each of Saaras, Translate, Prism, 105B and Bulbul used the five simulated reservations. |
+| Listener understood Monday | Playback leaves understanding open. A correction requires deliberate review and send. | The listener submitted an English interpretation in text-only Practice. The linked clarification appeared on both sides with Monday still undecided. Separate tests covered confirmation, waiting, dismissal, changed sources and reconnect. |
+| Unrelated tea/coffee choice | A different question can produce different editable options. | A duplicate click triggered one classification and one draft request. The edited tea preference stayed private until Send text and survived listener reload. |
+| Delayed transcription, permission withdrawal or language change | Keep the latest manual edit, invalidate old approval and discard the old result. | Late transcripts and suggestions could not overwrite a new edit or silently change the recipient or speech. Cancelled and interrupted recording paths stopped tracks. |
+| Interruption during translation or synthesis, stale clip, lost connection | Protect the original draft and never replay old audio. | Stale work and waiting Play were invalidated. Playback already started could be stopped. Previously heard words cannot be recalled. The recorder requires the matching stock clip and both start and finish events. |
+| Provider error, translation timeout, unsupported audio | Keep manual text usable. Avoid retries and synthetic success. | The original and editable draft remained available, fresh approval was required and text could be sent. A failed request did not silently become a fixture. |
+| Recorder budget and privacy | Disable the combined grant outside the recorder. Reject duplicate, unexpected and changed requests before transport. | Ordinary operator refused the grant. Transport tests rejected a repeated call, changed language content, unrelated model, different voice and post-speech request. A failed transport reported only product, response status and elapsed time. |
+
+Chrome encoded 13 application crops in an edited sequence. The temporary **SIMULATED TEST · FIXTURES** files were kept outside the repository and the Live export folder. FFprobe reported 1920 × 1080, H.264/AAC, 1,800 and 900 video frames. FFmpeg decoded both. Reviewed the English subtitles, transcript crop, contact sheets and thumbnail visually. The new rehearsal initially timed out on outdated helper text. After correcting its locator the complete WebKit run passed. No fixture recording is a Live deliverable.
+
+## Remaining manual checks
+
+The completed Live take used scripted roles and synthetic input. Real microphone quality, listener comprehension on physical devices, Live 105B output and the actual account debit still require separate evidence. Do not repeat requests to obtain a more favourable result.
+
 # Stage 10A · Did I understand you correctly?
 
 **Local automated evidence.** The earlier visitor report is recorded under Stage 10 below. There was no new interview, physical-device trial or assessment of how well people understood one another. Browser runs used separate sessions with real room sockets, fictional text and local provider substitutes. No real Sarvam request, personal recording or public change.

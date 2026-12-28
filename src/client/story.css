@@ -184,3 +184,36 @@
   .story-controls { margin-top: .9rem; gap: .55rem; }
   .story-controls > button { min-height: 3.1rem; }
 }
+
+/* The sound belongs to one reply, inside the same thread as its text. */
+.recorded-option {
+  width: 100%;
+  justify-content: space-between;
+  padding: .7rem 1rem;
+  text-align: left;
+}
+.recorded-option > span { flex: 1; min-width: 0; }
+.recorded-option strong { font-size: 1.16rem; }
+.recorded-option small { display: block; color: #e5f4e9; font-weight: 450; margin-top: .1rem; }
+.gloss { display: block; font-weight: 450; }
+.recorded-option + .sample { justify-content: space-between; margin: .45rem 0 .55rem; }
+.recorded-option + .sample button { min-width: min(50%, 8rem); border-radius: 2rem; }
+.recording small { display: block; line-height: 1.55; margin-top: .55rem; }
+.sample-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .8rem; }
+.sample-actions button { flex: 1 1 auto; border-radius: 2rem; gap: .4rem; padding-inline: .7rem; }
+.sample-actions button:first-child { color: var(--green); background: var(--paper); }
+.sample-actions button:last-child { color: white; border: 1px solid #bedcd3; background: transparent; }
+.sample-actions button:disabled { color: #c6d9d0; border-color: #80ad9d; }
+.sample-actions button:enabled:hover { text-decoration: underline; text-underline-offset: .2em; }
+.sample-actions button:focus-visible { outline-color: white; }
+.recording [role="status"]:not(:empty) { display: block; margin-top: .8rem; }
+@media (max-width: 35em) {
+  .recorded-option { padding: .55rem .8rem; gap: .6rem; }
+  .recorded-option svg:last-child { display: none; }
+  .recorded-option small { font-size: .88rem; }
+  .thread .received:has(.recording) { margin-left: 5%; }
+  .sample-actions button { padding-inline: .5rem; }
+}
+@media (max-width: 22em) {
+  .recorded-option svg, .sample-actions svg { display: none; }
+}

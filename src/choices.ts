@@ -70,6 +70,10 @@ export type Plan = {
   required: number
   wording?: { terms: string[]; patterns: string[] }
 }
+export function asksToVisit(text: string) {
+  return /\b(?:can|shall|may) i (?:come|visit)\b|ಬರಲಾ|ಬರಲಿ|വരട്ടേ|വരാമോ/iu.test(text)
+}
+
 export function planFor(question: string, language: Language, form: Form): Plan | null {
   const p = phrases[language]
   if (form === 'unclear') return null
@@ -79,6 +83,8 @@ export function planFor(question: string, language: Language, form: Form): Plan 
       : /\bwhere\b|ಎಲ್ಲಿ|എവിടെ/iu.test(question) ? p.place : p.example
     return { groups: [p.details, context], required: 0 }
   }
+  // A visit can invite a question about time, never automatic assent to a day.
+  if (form === 'yes_no' && asksToVisit(question)) return { groups: [[p.time[0]!], p.details], required: 0 }
   const terms = offered(question, language)
   if (form === 'alternatives' && terms.length !== 2) return null
   if (form === 'yes_no' && terms.length !== 1) return { groups: [p.details, p.choices], required: 0 }

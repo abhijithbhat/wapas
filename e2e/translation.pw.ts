@@ -75,6 +75,7 @@ for (const { code } of languages) test('Practice reading and output with each fa
         const editor = page.getByRole('textbox', { name: participant.draft })
         await editor.fill(replies[code])
         await choose(page, 'spoken', other)
+        await page.locator('.quick summary').tap()
         await expect(button(page, clarification[code])).toBeVisible()
         if (code !== other) {
           await button(page, labels.example).click()

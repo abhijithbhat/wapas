@@ -12,9 +12,11 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 ## What works today
 
+**Try replying as Appa.** In the one-device Practice example, choose the Kannada reply, keep it with Sunday, check the exact words and send. Tap **Play** on the daughter’s screen to hear [one prerecorded Sarvam stock reply](docs/PRACTICE-AUDIO.md). Monday stays open. She can check her understanding, and Appa can clarify or leave it unanswered.
+
 **Practice is the default.** Create a temporary room, share a single-use family invitation and exchange typed questions and replies. Private drafts survive interruptions, cancellations and corrections in the open tab. Practice needs no key, microphone or paid service.
 
-**Stage 03 adds optional stock speech.** With family playback consent and a short local operator grant, the participant can review the question, exact reply, language and speaker and select **Speak**. Both screens label the voice **Synthetic · Sarvam stock voice**. The Bulbul v4 Flash path has passed mocked checks in all three languages. Live audio quality and billing still need an owner-run check.
+**Stage 03 adds optional stock speech.** With family playback consent and a short local operator grant, the participant can review the question, exact reply, language and speaker and select **Speak**. Both screens label the voice **Synthetic · Sarvam stock voice**. The Bulbul v4 Flash path has passed mocked checks in all three languages. [Stage 10B](docs/TESTING.md#stage-10b--live-recording) captured one live Kannada stock playback. Broader quality and account usage remain unverified.
 
 **Stage 04 adds a private, optional [personal voice check](docs/PERSONAL.md).** It is disabled by default. Only the owner can enable it locally, consent to use their own recording, check each language and choose **Synthetic · Personal voice**. Every personal check and spoken personal reply sends the recording and displayed words to Sarvam. The flow has passed tests with stubs. Real intelligibility still needs an owner’s assessment in each language.
 
@@ -22,7 +24,7 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 05A lets the participant lead.** Tap **Hold my turn** to show which question you’re still answering. Your words stay private, and your family member can keep asking questions. **Release my turn** clears the signal and keeps your draft. **I want to say something** opens a blank message even before the first question. Check the exact words, language and voice before **Send text** or, when authorized, **Speak**. **Cancel message** returns to an uninterrupted reply. After an interruption, choose the draft to continue.
 
-**Stage 06 adds optional [private reply suggestions](docs/SUGGESTIONS.md).** Repeat, a moment, clarification and typing work immediately. With a separate operator grant and family permission, **Get suggestions** requests a question-form check from Prism. For a clear, supported question, Sarvam 105B can draft up to three constrained options in the selected reply language. **Show suggestions** opens the private list. Select wording to edit it. Only your explicit send or Speak delivers it. Independent messages have no suggestions.
+**Stage 06 adds optional [private reply suggestions](docs/SUGGESTIONS.md).** On narrow screens open **Quick replies** for the repeat, time and clarification options. Typing is always available. With a separate operator grant and family permission, **Get suggestions** requests a question-form check from Prism. For a clear, supported question, Sarvam 105B can draft up to three constrained options in the selected reply language. **Show suggestions** opens the private list. Select wording to edit it. Only your explicit send or Speak delivers it. Independent messages have no suggestions.
 
 **Stage 07 adds [translation previews and family phrases](docs/TRANSLATION.md).** Choose the input language, how to read a question and which language to send or speak. Check the original alongside the translation, edit it and approve the exact words. Two optional profiles keep personally approved shortcuts separate on this tab. Practice uses local examples. A separate owner grant enables the Sarvam translation path.
 
@@ -74,7 +76,7 @@ Use two browser windows. In the current build, select **Create room**, then **Co
 | 4 · Participant | Choose **Continue reply**, edit to “ഞായറാഴ്ച വാ.” (Come on Sunday.) and select **Send text**. | The family sees the reply beside Sunday. Monday stays pending. |
 | 5 · Participant | Choose **I want to say something**, type “How was your interview today?” and select **Send text**. | The family sees a separate **New message**. Monday is still pending. |
 
-To try the same interruption across languages, set the question language to Kannada in step 1. Choose **Read question in** and select Malayalam, then **Try a Practice example**. In step 4, choose English under **Spoken language** to [review the optional translation](docs/TRANSLATION.md).
+To try the same interruption across languages, set the question language to Kannada in step 1. Choose **Read question in** and select Malayalam, then **Try a Practice example**. In step 4, choose English under **Send in** to [review the optional translation](docs/TRANSLATION.md).
 
 <details>
 <summary>Running the Stage 01 checkpoint?</summary>
@@ -117,7 +119,7 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 
 ## Verified results
 
-See [Stage 09 evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
+See [Stage 10C evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
 
 | Check | Stage 01 checkpoint | Stage 06 checkpoint |
 | --- | --- | --- |
@@ -134,7 +136,7 @@ The Playwright suite builds the app and starts a local production server on port
 
 ## Translation limits
 
-Local tests cover all six directions with synthetic fixtures. Direct live availability and translation quality remain unverified. If the words look wrong, edit the translation or choose **Use my original words**.
+Local tests cover all six directions with synthetic fixtures. One Kannada → English and one Kannada → Malayalam request succeeded in separate local sessions. The other four directions and broader quality remain unverified. If the words look wrong, edit the translation or choose **Use my original words**.
 
 The participant must approve the exact outgoing wording, including any translation. Both people must know when a voice is synthetic. AI must never send or speak on the participant’s behalf without their deliberate action.
 

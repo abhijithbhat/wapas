@@ -187,3 +187,14 @@ test('both services share the process ceiling with speech and reject malformed o
     expect(failed.live('room')).toBe(false)
   }
 })
+
+test.each([
+  ['ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?', 'kn-IN', 'ಯಾವ ಸಮಯ ಯೋಚಿಸಿದ್ದೀರಿ?'],
+  ['വെള്ളിയാഴ്ച വരട്ടേ?', 'ml-IN', 'ഏത് സമയമാണ് ഉദ്ദേശിച്ചത്?'],
+  ['Shall I visit on Tuesday?', 'en-IN', 'What time did you have in mind?'],
+] as const)('a proposed day permits a time question without inventing a commitment · %s', (question, lang, line) => {
+  expect(inspectQuestion(question)).toBe('question')
+  const plan = planFor(question, lang, 'yes_no')!
+  expect(validateDrafts(chat([line]), plan)).toEqual([line])
+  expect(validateDrafts(chat(['Come on Sunday.']), plan)).toBeNull()
+})

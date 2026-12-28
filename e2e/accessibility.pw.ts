@@ -34,7 +34,7 @@ async function join(page: Page, family: Page) {
   await expect(button(family, t.ask)).toBeEnabled()
 }
 
-for (const width of [320, 390, 768, 1366]) {
+for (const width of [320, 360, 390, 430, 768, 1366, 1440]) {
   test('paired screens, native text, interruption and keyboard recovery at ' + width, async ({ page, browser, browserName }) => {
     // macOS WebKit uses Option+Tab for full keyboard access to buttons.
     const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
@@ -126,6 +126,12 @@ for (const width of [320, 390, 768, 1366]) {
       await expect(family.locator('.pair.reply h3')).toHaveText(sunday)
       await expect(family.locator('.pair.reply blockquote')).toHaveText(draft)
       await expect(family.locator('h3[lang="ml-IN"]')).toHaveText(monday)
+      // Closing a tab alone reserves a reconnect slot for the room lifetime.
+      await button(page, t.end).press('Enter')
+      // The family receipt can arrive before the participant's send acknowledgement.
+      await expect(page.locator('button.end')).toBeEnabled()
+      await page.locator('button.end').press('Enter')
+      await expect(button(page, t.home)).toBeVisible()
     } finally { await family.close() }
   })
 

@@ -145,7 +145,7 @@ for (const { code } of languages) test('private example, link, correction and in
   expect(requests).toEqual([])
 })
 
-for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800], [1440, 900], [1920, 1080]] as const) {
+for (const [width, height] of [[320, 720], [360, 800], [390, 844], [430, 932], [768, 1024], [1280, 800], [1440, 900], [1920, 1080]] as const) {
   test('thread, keyboard and alternate target at ' + width + ' × ' + height, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.emulateMedia({ reducedMotion: 'reduce' })

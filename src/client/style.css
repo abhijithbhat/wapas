@@ -240,6 +240,8 @@ button.jump:disabled { background: transparent; color: #53675e; }
 button.jump { text-decoration: underline; text-underline-offset: .2em; color: var(--green); }
 .compose > .stack { align-content: start; min-width: 0; gap: .72rem; }
 .compose { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+.quick summary { color: var(--green); font-weight: 650; cursor: pointer; padding-block: .7rem; }
+.quick .choices + .choices { margin-top: .72rem; }
 .context .source { border-left: 4px solid #cc654d; padding-left: .85rem; }
 .source h2 { margin-top: .18rem; font-size: clamp(1.45rem, 3vw, 1.8rem); }
 .source h2:lang(en) { line-height: 1.27; letter-spacing: -.028em; }
@@ -252,6 +254,18 @@ button.jump { text-decoration: underline; text-underline-offset: .2em; color: va
 .actions button:not(.quiet) { flex: 1 1 auto; min-height: 54px; }
 .actions .quiet { text-decoration: underline; text-underline-offset: .2em; }
 .history .pair { padding-block: 1rem; }
+@media (width < 58em) {
+  .compose { gap: .5rem; }
+  .compose > .stack { gap: .48rem; }
+  .compose .write { padding-top: .55rem; }
+  .write textarea { min-height: 5rem; }
+  .compose .suggestions:empty { display: none; }
+  .private-line .quick[open] { flex-basis: 100%; }
+  .private-line .quick[open] summary { text-decoration: underline; text-underline-offset: .2em; }
+  .compose .private-line { margin: -.4rem 0 -.5rem; }
+  .compose .outgoing { padding: .65rem .8rem; }
+  .compose .outgoing p { margin-bottom: .35rem; padding-bottom: .35rem; }
+}
 @media (min-width: 58em) {
   .participant:has(.workspace) { width: min(95%, 64rem); }
   header.in-room:has(+ .participant .workspace) { width: min(95%, 64rem); }
@@ -265,13 +279,14 @@ button.jump { text-decoration: underline; text-underline-offset: .2em; color: va
 }
 @media (max-width: 27em) {
   .identity { display: grid; gap: 0; }
-  header.in-room { gap: 6px; }
+  header.in-room { gap: 6px; padding-block: 7px 4px; }
   .in-room .presence { padding-left: 4px; }
   .turn-actions .holding { padding: .65rem .75rem; gap: .5rem; }
   .room .room-bar { gap: .25rem; }
   .room-bar .mode { font-size: .875rem; }
   .turn-actions .jump { padding-inline: 4px; }
   .room.stack { gap: .65rem; }
+  .participant.stack:has(.compose) { gap: .3rem; }
 }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .row { justify-content: space-between; }

@@ -50,6 +50,8 @@ local-data/
 *.db
 *.db-*
 *.wav
+# Fictional Stage 10B Bulbul stock reply. All other recordings stay private.
+!/src/client/sunday-kn.wav
 *.mp3
 *.m4a
 *.aac

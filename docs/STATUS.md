@@ -1,5 +1,59 @@
 # Wapas status
 
+## Stage 10C · A prerecorded reply in public Practice
+
+**Local changes only, ₹0.** The owner’s Render deployment is unchanged. No provider calls, microphone recordings, personal voice access, credentials, new dependencies, billing changes, deployment, Git staging, commit or push in this stage.
+
+### What changed
+
+- The opening keeps the family illustration and explains why a slow “Yes” needs the right question. It distinguishes the one-device example, a two-device conversation and the separate recorded Live evidence. No accessible video URL was provided, so the site has no Watch link.
+- **Try replying as Appa** → **ಹೌದು, ಊಟದ ನಂತರ.** → **Review Sunday reply** → **Send reply** → **Play**. The daughter sees Sunday immediately above the reply and Monday still open. A listener check is optional. The four-action text path, private edits, holding, changing targets, silence, independent messages and correction remain available.
+- [The only shipped recording](PRACTICE-AUDIO.md) is the fictional Stage 10B Kannada stock reply in Chaitra’s synthetic voice. All three interfaces offer the same explicitly labelled choice. Malayalam and English meanings are written aids. Their own replies remain text only. Source, wording, language, stock voice, review and delivery must match. Play is deliberate, with Pause, Resume, Replay, Stop and a text fallback.
+- On phones, **Quick replies** opens beside Review. The original question, private draft, **Send in** and exact delivery text take priority over future voice preferences. Live still shows voice and approval before Speak. In the 390 × 844 short English case the delivery row moved up 427 CSS px. No consent or review gate was removed.
+
+### Live evidence reconciled
+
+The [Stage 10B results](#stage-10b--live-recording) agree with the local usage summary, both MP4s, subtitles and original PCM. Saaras returned a transcript that needed correction. [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) retained Sunday in Malayalam. [The adapter](../src/server/translate.ts) uses `POST /translate` with `sarvam-translate:v1` in formal mode. Mayura was a planning target. An earlier checkpoint observed Kannada → English. Four other translation directions have fixture evidence only.
+
+Prism responded successfully, but Wapas took its neutral branch. The reason was not logged. No 105B request followed. Bulbul v4 Flash produced the Kannada line heard in both cuts. English narration was offline. The listener repair used Practice. 105B suggestions and personal cloning have fixture coverage only.
+
+[Sarvam Content Studio](https://docs.sarvam.ai/creative/studio-overview) is a separate dashboard workflow. The app has a consent-gated `/voices/clone` adapter. A search of available Git refs for Content Studio found only the prior Stage 09A absence note. No integration, removal, failure or Studio-generated asset is evidenced here. External dashboard activity is unknown.
+
+### Verification and limits
+
+- On Node 24.22.3, `npm test` passed 222 tests across 15 files. `npm run typecheck`, `npm run lint`, `npm run build` and `git diff --check` passed. Vite still warns about one large minified JavaScript chunk (509.89 kB, 154.59 kB gzip). The 67,076-byte WAV loads separately.
+- `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` and the equivalent Chrome run each reported 150 passes. The final Chrome run needed one idle worker stopped during shutdown after all results. The runner exited successfully. No test was skipped. After the final teardown wait, a targeted WebKit rerun of `e2e/accessibility.pw.ts` passed all 14 checks.
+- [Sanitised test evidence](TESTING.md#stage-10c--one-device-practice-audio) includes local hosted-mode checks, the failed conditions corrected during development and before/after measurements. The guided path made zero browser API requests and zero server egress attempts. All three languages used only the local WAV after Play.
+- 39 automated axe scans reported zero violations. Checked 320, 360, 390, 430, 768 and 1440 px, enlarged type, touch, keyboard navigation and a shortened viewport. Review images are in `~/Desktop/Wapas-10C-Review/{before,after}/`, outside the project.
+- [Keep Render in Practice](DEPLOY.md#stage-10c--public-live-decision). A restart clears process counters. Restricted public Live would require server-side authorisation and durable atomic spending limits across sessions, retries and restarts. No public gateway was added.
+- Still untested are real phone keyboards, assistive technology, native listener comprehension, the ten-second first impression, the new build on Render and the two missing speech languages. The account statement and production rights check remain private to the owner. No timing or accessibility certification is claimed.
+- **Next manual check.** With a willing new visitor, ask which day Appa meant and what remains undecided after one unaided try. Then try a different answer and verify no recording plays. Use only fictional plans. The [owner procedure](PRACTICE-AUDIO.md#owner-procedure-for-the-two-missing-recordings) is prepared for later review. No further stage has begun.
+
+## Stage 10B · Live recording completed locally
+
+**One scripted take, two isolated Chrome sessions.** Four real requests returned HTTP 200. The gateway reserved four estimated credits out of five and returned to Practice. No retries. Actual charges and remaining account balance were not measured. No deployment, Render settings, billing, top-ups, personal voice, posting or Git writes.
+
+| Product and contract | Observed in this take | Time to HTTP headers |
+| --- | --- | --- |
+| [Saaras v4](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) | Transcribed 3.36 seconds of synthetic Kannada input. Sunday was present. The transcript needed correction before sharing. | 449 ms |
+| [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) | Kannada → Malayalam preserved the visit question and Sunday. Private reading appeared beside the original. Mayura is a separate model and is not connected. | 1,361 ms |
+| [Prism](https://docs.sarvam.ai/api-reference/decisions/systemone) | The request succeeded. Wapas took its neutral path and offered manual wording. The precise validation or confidence condition was not recorded. | 134 ms |
+| [105B](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2) | Skipped by the existing suggestion gate. The speaker used an independently scripted Kannada draft. Editable model options have fixture evidence only. | No request |
+| [Bulbul v4 Flash](https://docs.sarvam.ai/api-reference/text-to-speech/convert) | The receiver played a 1.52-second Chaitra stock reply in Kannada tied to Sunday. The exported sound came from that completed playback. | 330 ms |
+| Content Studio | No adapter or fixture coverage. | No request |
+
+These are single observations to response headers. The earlier Kannada → English check measured 916 ms from browser request to acknowledgement, a different interval. [Testing evidence](TESTING.md#stage-10b--live-recording) distinguishes this take from the rehearsal.
+
+### Recording and controls
+
+- The [interactive launcher](LIVE-DEMO.md) uses the existing server-only key loader, paired-room operator and consent controls. The combined grant is unavailable to the ordinary dev operator and hosted Practice. The recorder checks request order, models, languages, scripted text and stock voice. Five minutes, five attempts, five estimated credits and one request at a time remain in force. The owner check protects the 100-credit reserve. Only Indus can verify actual account usage.
+- For this delegated recording, a temporary local controller operated the two fictional roles with separate decisions for transcription, send, translation, suggestions, speech, Play and clarification. A stock Kannada file supplied the browser’s virtual microphone. No physical microphone or cloned voice was used. The reply was already in Kannada. The interruption was English. The listener question and deliberate correction ran in **Practice · Text only** after Live ended.
+- Saved the 60-second demo, 30-second social cut, two English SRTs, 1080p thumbnail and sanitised usage summary outside Git in `~/Desktop/Wapas-Demo-Exports/`. Both videos are edited app crops with the Wapas illustration, editorial tap highlights, open captions and separately labelled synthetic English narration generated locally with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). No narration service or additional Sarvam call. The manual launcher produces the simpler guided edit.
+- Node 24.22.3 · `npm test` passed 217 tests across 14 files. `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` passed 133 checks. The separate Chrome fixture rehearsal passed. `npm run build` including typecheck, `npm run lint` and `git diff --check` passed. Vite warned about the 502.52 kB minified chunk, 152.59 kB gzipped.
+- FFprobe verified 1920 × 1080 H.264 at 30 fps with AAC, 1,800 and 900 frames. FFmpeg decoded both destination files. Verified 15 and 10 subtitle cues respectively, the thumbnail dimensions, and selected frames and audio.
+
+**Open checks.** Reconcile the actual account debit in Indus. A future voluntary trial could assess Kannada word recognition, Malayalam phrasing, pronunciation and the intended day with a listener on separate hardware. Live 105B suggestions, other language combinations, physical microphones and real-world comprehension remain unverified here.
+
 ## Stage 10A · Listener understanding confirmation
 
 **Local only · ₹0.** No deployment, public setting change, provider request, billing change or personal recording. Render remains on the previously deployed Practice build. The new experience is in this working tree.

@@ -6,9 +6,11 @@ import type { Turn } from '../turn.ts'
 import { Arrow, LanguageChoice } from './controls.tsx'
 import { ConversationThread } from './conversation-thread.tsx'
 import { copy } from './copy.ts'
-import { Example, type ExampleQuestion } from './example.ts'
+import { Example, matchesRecording, sundayReply, type ExampleQuestion } from './example.ts'
 import type { Entry } from './first-use.tsx'
 import { firstUse } from './first-use-copy.ts'
+import { RecordingLabel } from './recording.tsx'
+import { recordingCopy } from './recording-copy.ts'
 import { newMessageId } from './session.ts'
 import { storyCopy } from './story-copy.ts'
 import { understandingCopy } from './understanding-copy.ts'
@@ -28,6 +30,8 @@ function Draft({ state, question }: { state: Turn; question: ExampleQuestion }) 
   return <div className="draft-words">
     <strong><Lock/>{copy[state.locale].private} · {storyCopy[state.locale][question.topic]}</strong>
     <blockquote lang={draft.language}>{draft.text}</blockquote>
+    {draft.text === sundayReply && draft.language === 'kn-IN' && state.locale !== 'kn-IN' &&
+      <span className="gloss">{recordingCopy[state.locale].meaning}</span>}
   </div>
 }
 
@@ -39,15 +43,32 @@ function Editor({ state, act, composing, compose, suggestion, question, interrup
   const t = copy[state.locale]
   const draft = state.drafts.get(state.selected!)!
   const label = state.message ? t.myMessage : state.clarification ? t.clarify : t.private
+  const recording = recordingCopy[state.locale]
+  const offer = interrupt && question?.topic === 'sunday' && !draft.text &&
+    (draft.languageSource !== 'manual' || draft.language === 'kn-IN')
   const sample = !draft.text && <div className="sample">
-    <small>{storyCopy[state.locale].use}</small>
-    <button lang={draft.language} disabled={composing} aria-describedby={interrupt && 'scene-hint'} onClick={() => {
+    <small>{offer ? recording.text : storyCopy[state.locale].use}</small>
+    <button className={offer ? 'outline' : ''} lang={draft.language} disabled={composing} aria-describedby={interrupt && 'scene-hint'} onClick={() => {
       act(question ? { type: 'select', questionId: question.id, text: suggestion } : { type: 'edit', text: suggestion })
       if (interrupt) interrupt()
       else document.getElementById('practice-draft')?.focus()
     }}>{suggestion}{interrupt && <Arrow/>}</button>
   </div>
   return <div className="practice-edit">
+    {offer && <button className="recorded-option" disabled={composing} aria-describedby="scene-hint" onClick={() => {
+      act({ type: 'select', questionId: question.id, text: sundayReply })
+      interrupt()
+    }}>
+      <svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
+        <path d="M3 11v4m5-9v14M13 2v22M18 8v10m5-7v4"/>
+      </svg>
+      <span>
+        <strong lang="kn-IN">{sundayReply}</strong>
+        {state.locale !== 'kn-IN' && <span className="gloss">{recording.meaning}</span>}
+        <small>{recording.label}</small>
+      </span>
+      <Arrow/>
+    </button>}
     {interrupt && sample}
     <div className="row">
       <label htmlFor="practice-draft"><Lock/>{label}{question && ' · ' + storyCopy[state.locale][question.topic]}</label>
@@ -75,10 +96,13 @@ function ExactWords({ state, question: q }: { state: Turn; question: ExampleQues
     <strong>{q ? t.replying + ' · ' + storyCopy[state.locale][q.topic] : state.message ? t.newMessage : t.clarification}</strong>
     <small>{t.outgoing} · <span lang={draft.language}>{languageInfo(draft.language).label}</span></small>
     <blockquote lang={draft.language}>{draft.text}</blockquote>
+    {matchesRecording(state) ? <RecordingLabel locale={state.locale}/> : <small>{recordingCopy[state.locale].text}</small>}
   </div>
 }
 
-function Session({ tea, restart, locale, how, start, working, unavailable }: Entry & {
+type StoryProps = Entry & { guideOpen: boolean }
+
+function Session({ tea, restart, locale, how, start, working, unavailable, guideOpen }: StoryProps & {
   tea: boolean; restart: (tea: boolean) => void
 }) {
   const [example] = useState(() => new Example(locale, tea))
@@ -93,6 +117,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
   const s = storyCopy[locale]
   const u = firstUse[locale]
   const c = understandingCopy[locale]
+  const audio = recordingCopy[locale]
   const first = family.questions[0]!
   const second = family.questions[1]
   const active = family.questions.find(q => q.id === state.selected)
@@ -106,6 +131,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
   const shared = peek || scene === 'interpret' || scene === 'sent' || scene === 'end' || scene === 'silent'
   const language = draft ? draft.language : locale
   const samples = storyCopy[language]
+  const recorded = !!reply && family.recordedId === reply.sendId
   const originalFirst = reply?.source.id === first.id
   const clarify = family.check ? understandingCopy[language].fix : tea ? (originalFirst ? samples.clarifyTea : samples.clarifyCoffee)
     : (originalFirst ? samples.clarifyFirst : samples.clarifySecond)
@@ -164,7 +190,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
     clarify: [s.fix, t.clarifyHint],
     interpret: [c.daughter, c.preview],
     check: clarified ? [s.fixed, c.resultHint] : [c.incoming, c.insist],
-    sent: clarified && family.check ? [c.result, c.resultHint] : [clarified ? s.fixed : s.received, clarified ? s.connected : s.pending],
+    sent: clarified && family.check ? [c.result, c.resultHint] : [clarified ? s.fixed : s.received, clarified ? s.connected : recorded ? audio.result : s.pending],
     message: [s.independent, s.initiate],
     end: [s.end, asked ? s.onItsOwn : s.initiate],
   }
@@ -199,7 +225,8 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
       </h1>
       <p id="scene-hint">{hint}</p>
     </div>
-    {shared ? <ConversationThread view={family} locale={locale} family separate={asked}/>
+    {shared ? <ConversationThread view={family} locale={locale} family separate={asked}
+      playback={recorded && scene === 'sent' && !peek && !guideOpen}/>
       : <ConversationThread view={family} locale={locale} family={false} separate={scene === 'message'}
           question={scene === 'choice' ? first : active} peek={() => {
             compose(false)
@@ -230,7 +257,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
           <button className="outline" onClick={() => review(null)}>{s.edit}</button>
           <button aria-describedby="exact" onClick={() => {
             if (example.send(reviewed)) go(scene === 'message' ? 'end' : 'sent')
-          }}>{t.send}<Arrow/></button>
+          }}>{matchesRecording(state) ? audio.approve : t.send}<Arrow/></button>
         </div>
         {scene === 'reply' && <button className="text-link change-target" onClick={closeEditor}>{s.choose}</button>}
       </> : scene === 'begin' ? <>
@@ -259,7 +286,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
         }}>{c.clarify}<Arrow/></button>}
         {done}
       </> : scene === 'sent' && reply ? <>
-        {!tea && originalFirst && !clarified && !family.check && reply.text === yes[reply.language] &&
+        {!tea && originalFirst && !clarified && !family.check && (recorded || reply.text === yes[reply.language]) &&
           <button className="outline" onClick={() => go('interpret')}>{c.more}<Arrow/></button>}
         {clarified && family.check && <button className="outline" onClick={() => go('check')}>{s.return}</button>}
         {ask}
@@ -289,7 +316,7 @@ function Session({ tea, restart, locale, how, start, working, unavailable }: Ent
   </main>
 }
 
-export function Story(props: Entry) {
+export function Story(props: StoryProps) {
   const [run, setRun] = useState({ tea: false, round: 0 })
   return <Session {...props} key={run.round} tea={run.tea}
     restart={tea => setRun({ tea, round: run.round + 1 })}/>

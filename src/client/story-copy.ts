@@ -1,7 +1,7 @@
 import type { Language } from '../languages.ts'
 
 const english = {
-  device: 'This device only', you: 'You’re Appa.', prompt: 'Tap “Yes” to see what your daughter asks next, or type a reply. Your draft is private.',
+  device: 'This device only', you: 'You’re Appa.', prompt: 'Choose a reply or type your own. Your daughter can’t see your draft.',
   next: 'See what she asks next', appa: 'Appa’s screen', daughter: 'Daughter’s screen', peek: 'See her screen',
   return: 'Back to Appa', family: 'What she sees', unseen: 'She sees her questions. Your unfinished words stay on your screen.',
   interrupted: 'Another question.', paused: 'Sending paused. Which question did you mean to answer?', whichDay: 'Sunday or Monday?', chat: 'In a chat, your reply could look like it’s about Monday. Wapas paused it so you can choose.',
@@ -22,13 +22,13 @@ const english = {
   clarifyTea: 'I meant tea, not coffee.', clarifyCoffee: 'I meant coffee, not tea.',
   use: 'Try these words', done: 'Finish the example', end: 'Because Appa has questions too.',
   onItsOwn: 'She received your words as a separate message.',
-  replay: 'Replay the experience', another: 'Try another example', alone: 'No audio or live services',
+  replay: 'Replay the experience', another: 'Try another example', alone: 'Fictional conversation · No live calls',
 }
 
 export const storyCopy: Record<Language, typeof english> = {
   'en-IN': english,
   'kn-IN': {
-    device: 'ಈ ಸಾಧನದಲ್ಲಿ ಮಾತ್ರ', you: 'ನೀವೇ ಅಪ್ಪ.', prompt: 'ಮಗಳ ಮುಂದಿನ ಪ್ರಶ್ನೆ ನೋಡಲು “ಹೌದು” ಒತ್ತಿ ಅಥವಾ ಉತ್ತರ ಬರೆಯಿರಿ. ಕರಡು ಅವಳಿಗೆ ಕಾಣುವುದಿಲ್ಲ.',
+    device: 'ಈ ಸಾಧನದಲ್ಲಿ ಮಾತ್ರ', you: 'ನೀವೇ ಅಪ್ಪ.', prompt: 'ಉತ್ತರ ಆರಿಸಿ ಅಥವಾ ನೀವೇ ಬರೆಯಿರಿ. ಕರಡು ಮಗಳಿಗೆ ಕಾಣುವುದಿಲ್ಲ.',
     next: 'ಅವಳ ಮುಂದಿನ ಪ್ರಶ್ನೆ ನೋಡಿ', appa: 'ಅಪ್ಪನ ಪರದೆ', daughter: 'ಮಗಳ ಪರದೆ', peek: 'ಮಗಳ ಪರದೆ ನೋಡಿ',
     return: 'ಅಪ್ಪನ ಪರದೆಗೆ ಮರಳಿ', family: 'ಅವಳಿಗೆ ಕಾಣುವುದು', unseen: 'ಅವಳಿಗೆ ತನ್ನ ಪ್ರಶ್ನೆಗಳು ಕಾಣುತ್ತವೆ. ನಿಮ್ಮ ಕರಡು ನಿಮ್ಮ ಪರದೆಯಲ್ಲೇ ಇರುತ್ತದೆ.',
     interrupted: 'ಇನ್ನೊಂದು ಪ್ರಶ್ನೆ.', paused: 'ಕಳುಹಿಸುವುದನ್ನು ತಡೆದಿದೆ. ಯಾವ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸಬೇಕೆಂದು ಆರಿಸಿ.', whichDay: 'ಭಾನುವಾರವೋ ಸೋಮವಾರವೋ?', chat: 'ಚಾಟ್‌ನಲ್ಲಿ ನಿಮ್ಮ ಉತ್ತರ ಸೋಮವಾರದ ಬಗ್ಗೆ ಎಂದು ಅನಿಸಬಹುದು. ನೀವು ಆರಿಸುವವರೆಗೆ Wapas ಉತ್ತರವನ್ನು ತಡೆದಿದೆ.',
@@ -49,10 +49,10 @@ export const storyCopy: Record<Language, typeof english> = {
     clarifyTea: 'ನಾನು ಹೇಳಿದ್ದು ಚಹಾ, ಕಾಫಿ ಅಲ್ಲ.', clarifyCoffee: 'ನಾನು ಹೇಳಿದ್ದು ಕಾಫಿ, ಚಹಾ ಅಲ್ಲ.',
     use: 'ಈ ಪದಗಳನ್ನು ಪ್ರಯತ್ನಿಸಿ', done: 'ಉದಾಹರಣೆ ಮುಗಿಸಿ', end: 'ಅಪ್ಪನಿಗೂ ಪ್ರಶ್ನೆಗಳಿವೆ.',
     onItsOwn: 'ನಿಮ್ಮ ಮಾತುಗಳು ಪ್ರತ್ಯೇಕ ಸಂದೇಶವಾಗಿ ಅವಳಿಗೆ ತಲುಪಿವೆ.',
-    replay: 'ಮತ್ತೆ ಅಭ್ಯಾಸ ಮಾಡಿ', another: 'ಬೇರೆ ಉದಾಹರಣೆ ಪ್ರಯತ್ನಿಸಿ', alone: 'ಧ್ವನಿ ಅಥವಾ ಲೈವ್ ಸೇವೆಗಳಿಲ್ಲ',
+    replay: 'ಮತ್ತೆ ಅಭ್ಯಾಸ ಮಾಡಿ', another: 'ಬೇರೆ ಉದಾಹರಣೆ ಪ್ರಯತ್ನಿಸಿ', alone: 'ಕಾಲ್ಪನಿಕ ಸಂಭಾಷಣೆ · ಲೈವ್ ಸೇವೆಗಳಿಲ್ಲ',
   },
   'ml-IN': {
-    device: 'ഈ ഉപകരണത്തിൽ മാത്രം', you: 'നിങ്ങളാണ് അച്ഛൻ.', prompt: '“അതെ” തൊട്ടാൽ മകളുടെ അടുത്ത ചോദ്യം കാണാം. കരട് സ്വകാര്യമാണ്.',
+    device: 'ഈ ഉപകരണത്തിൽ മാത്രം', you: 'നിങ്ങളാണ് അച്ഛൻ.', prompt: 'ഒരു മറുപടി തിരഞ്ഞെടുക്കൂ, അല്ലെങ്കിൽ എഴുതൂ. കരട് മകൾക്ക് കാണാനാകില്ല.',
     next: 'അടുത്ത ചോദ്യം കാണൂ', appa: 'അച്ഛന്റെ സ്ക്രീൻ', daughter: 'മകളുടെ സ്ക്രീൻ', peek: 'മകൾ കാണുന്നത്',
     return: 'അച്ഛന്റെ സ്ക്രീനിലേക്ക്', family: 'അവൾ കാണുന്നത്', unseen: 'അവളുടെ ചോദ്യങ്ങൾ അവൾക്ക് കാണാം. നിങ്ങളുടെ കരട് നിങ്ങളുടെ സ്ക്രീനിൽ മാത്രം.',
     interrupted: 'വീണ്ടും ഒരു ചോദ്യം.', paused: 'അയയ്ക്കുന്നത് നിർത്തി. ഏതിനുള്ള മറുപടിയാണെന്ന് തിരഞ്ഞെടുക്കൂ.', whichDay: 'ഞായറോ തിങ്കളോ?', chat: 'ചാറ്റിൽ മകൾ തിങ്കളെന്ന് കരുതാം. Wapas മറുപടി അയച്ചിട്ടില്ല. ഏത് ദിവസമാണ്?',
@@ -73,6 +73,6 @@ export const storyCopy: Record<Language, typeof english> = {
     clarifyTea: 'ചായയാണ് ഉദ്ദേശിച്ചത്, കാപ്പിയല്ല.', clarifyCoffee: 'കാപ്പിയാണ് ഉദ്ദേശിച്ചത്, ചായയല്ല.',
     use: 'ഈ വാക്കുകൾ പരീക്ഷിക്കൂ', done: 'ഉദാഹരണം പൂർത്തിയാക്കൂ', end: 'അച്ഛനും ചോദ്യങ്ങളുണ്ട്.',
     onItsOwn: 'നിങ്ങളുടെ വാക്കുകൾ അവൾക്ക് വേറൊരു സന്ദേശമായി കിട്ടി.',
-    replay: 'വീണ്ടും പരീക്ഷിക്കൂ', another: 'മറ്റൊരു ഉദാഹരണം കാണൂ', alone: 'ശബ്ദമോ ലൈവ് സേവനങ്ങളോ ഇല്ല',
+    replay: 'വീണ്ടും പരീക്ഷിക്കൂ', another: 'മറ്റൊരു ഉദാഹരണം കാണൂ', alone: 'സാങ്കൽപ്പിക സംഭാഷണം · ലൈവ് സേവനങ്ങളില്ല',
   },
 }

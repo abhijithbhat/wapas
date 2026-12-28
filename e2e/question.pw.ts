@@ -3,6 +3,10 @@ import { ask, pair } from './pair.ts'
 import { copy } from '../src/client/copy.ts'
 import { questionCopy } from '../src/client/question-copy.ts'
 import { questionWave } from '../src/question-audio.ts'
+import { chat, prism } from '../tests/ideas.ts'
+import { lines, metered, type Measurement } from '../scripts/demo/limits.ts'
+import { render } from '../scripts/demo/render.ts'
+import { capture, monitor, stages } from '../scripts/demo/capture.ts'
 import { wav } from '../tests/wav.ts'
 
 const en = questionCopy['en-IN']
@@ -425,6 +429,7 @@ test('keyboard hold stops active playback before mic access and disabling Live d
       original.call(this, when)
     }
   })
+  const playback = monitor(family)
   const server = await pair(page, family, async () => Response.json({ audios: [wav(220500)] }), false, 'listen')
   try {
     await ask(family, 'Tea?')
@@ -434,6 +439,7 @@ test('keyboard hold stops active playback before mic access and disabling Live d
     await expect(family.locator('article.pair')).toContainText('Yes, please.')
     await openMic(family)
     await expect(family.locator('html')).toHaveAttribute('data-stopped-before-mic', 'true')
+    expect(playback).toThrow('No completed stock playback')
     await button(family, en.hold).focus()
     await family.keyboard.down('Space')
     await expect(family.getByText(en.recording, { exact: true })).toBeVisible()
@@ -473,5 +479,82 @@ test('the listener can correct a private microphone interpretation before review
     await expect(page.locator('.check-request')).toContainText('So come Sunday?')
     await expect(page.locator('main')).not.toContainText('Tuesday')
     expect(calls).toBe(1)
+  } finally { await family.close(); await server.close() }
+})
+
+test('owner rehearsal with one allowance, five fixture calls and text-only listener repair', async ({ page, browser }) => {
+  test.setTimeout(150_000)
+  const family = await browser.newPage({ viewport: { width: 520, height: 750 }, deviceScaleFactor: 2 })
+  await page.setViewportSize({ width: 520, height: 750 })
+  await microphone(family)
+  const playback = monitor(family)
+  const records: Measurement[] = []
+  const pcm = Buffer.from(wav(11025), 'base64')
+  for (let i = 44; i < pcm.length; i += 2) pcm.writeInt16LE(i % 4 ? 64 : -64, i)
+  const replies = [
+    { transcript: 'ಅಪ್ಪಾ, ನಾನು ಶನಿವಾರ ಬರಲಾ?' },
+    { source_language_code: 'kn-IN', translated_text: 'അച്ഛാ, ഞായറാഴ്ച ഞാൻ വരട്ടേ?' },
+    prism('yes_no'), chat(['ಯಾವ ಸಮಯ ಯೋಚಿಸಿದ್ದೀರಿ?', 'ಇನ್ನಷ್ಟು ಹೇಳುತ್ತೀರಾ?']),
+    { audios: [pcm.toString('base64')] },
+  ]
+  const server = await pair(page, family, metered(async () => Response.json(replies.shift()),
+    row => records.push(row)), false, 'demo')
+  for (const p of [page, family]) p.setDefaultTimeout(8000)
+  const cue = (p: Page, words: string) => p.locator('#demo-guide').filter({ hasText: words }).waitFor()
+  const exercise = async () => {
+    await cue(family, 'permissions')
+    await button(family, 'Allow translation of questions and checks').click()
+    await button(family, 'Allow reply suggestions').click()
+    await cue(family, 'Consent')
+    await family.locator('.mic input').check()
+    await record(family)
+    await cue(family, 'Transcribe')
+    await button(family, en.transcribe).click()
+    await cue(family, 'Compare the Saaras transcript')
+    await expect(family.locator('#question')).toHaveValue('ಅಪ್ಪಾ, ನಾನು ಶನಿವಾರ ಬರಲಾ?')
+    await family.locator('#demo-guide button').click()
+    await cue(family, 'final Kannada')
+    await expect(family.locator('#question')).toHaveValue(lines.question)
+    await button(family, 'Send question').click()
+    await cue(page, 'Press Translate')
+    await button(page, 'Translate').click()
+    await cue(page, 'Get suggestions')
+    await button(page, 'Get suggestions').click()
+    await page.locator('#demo-guide button').click()
+    await cue(page, 'Hold my turn')
+    await button(page, 'Hold my turn').click()
+    await cue(family, 'English interruption')
+    await expect(family.locator('main')).not.toContainText(lines.reply)
+    await button(family, 'Send question').click()
+    await cue(page, 'Continue reply')
+    await button(page, 'Continue reply').click()
+    await cue(page, 'press Speak')
+    await button(page, 'Speak').click()
+    await cue(family, 'Press Play')
+    await expect(family.locator('.ready-audio')).toContainText('Chaitra')
+    await button(family, 'Play').click()
+    await cue(family, 'Press Review')
+    await button(family, 'Review').click()
+    await button(family, 'Send my understanding').click()
+    await cue(page, 'Let me clarify')
+    await button(page, 'Let me clarify').click()
+    await cue(page, 'scripted correction')
+    await button(page, 'Send text').click()
+    await button(family, 'Approve local export').click()
+  }
+  try {
+    const [take] = await Promise.all([capture(page, family, playback, () => server.operator('off')), exercise()])
+    expect(take.options).toBe(true)
+    expect([...take.frames.keys()]).toEqual(stages)
+    expect(take.pcm.equals(pcm.subarray(44))).toBe(true)
+    expect(records.map(r => r.product)).toEqual(['Saaras', 'Translate', 'Prism', '105B', 'Bulbul'])
+    expect(server.operator('status')).toContain('Practice · 5/5 attempts')
+    expect(server.operator('status')).toContain('5/5 credits reserved')
+    expect(server.operator('status')).toContain('validated 1')
+    await expect(page.locator('.pair.clarification')).toContainText(lines.fix)
+    await expect(family.locator('.pair.clarification')).toContainText(lines.check)
+    await expect(family.locator('main')).toContainText(lines.monday)
+    const rehearsal = process.env.WAPAS_REHEARSAL_DIR
+    if (rehearsal) await render(browser, take, rehearsal, false)
   } finally { await family.close(); await server.close() }
 })

@@ -1,6 +1,6 @@
 # A three-reply Bulbul check on one computer
 
-**Owner only. This optional check sends text to Sarvam and can use credits.** Practice replies are text only. Use two browser contexts on the same computer and the synthetic examples below. Keep this session separate from other account activity. Use no personal information, voice samples or recordings. For family speech input, see the [separate microphone check](QUESTIONS.md).
+**Owner only. This optional check sends text to Sarvam and can use credits.** Room replies in Practice are text only. The separate [one-device walkthrough](PRACTICE-AUDIO.md) has a fixed Kannada recording. Use two browser contexts on the same computer and the synthetic examples below. Keep this session separate from other account activity. Use no personal information, voice samples or recordings. For family speech input, see the [separate microphone check](QUESTIONS.md).
 
 ## Check Auto for free in Practice
 

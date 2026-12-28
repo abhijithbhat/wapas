@@ -224,6 +224,7 @@ test('operator selects one paired room, participant approves and only family get
   const send = vi.fn(async () => success())
   const { participant, family, member, post, connect, operator, operatorCode, enable, review } = await paired(ctx, send)
   expect(await participant.emitWithAck('speak', review)).toBe(false)
+  expect(operator('demo ' + operatorCode + ' verified-5')).toContain('Unavailable')
   expect(operator('live ' + operatorCode)).toContain('live <code> verified-5')
   expect(operator('live invalid verified-5')).toContain('live <code> verified-5')
   expect(enable()).toContain('Live')

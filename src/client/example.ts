@@ -14,11 +14,27 @@ const prompts = {
 } as const
 export type ExampleQuestion = Question & { topic: keyof typeof prompts }
 
+// The only public clip is the exact stock reply from the Stage 10B take.
+// A translation, a matching word on another turn or a changed voice cannot use it.
+export const sundayReply = 'ಹೌದು, ಊಟದ ನಂತರ.'
+
+export function matchesRecording(state: Turn) {
+  const [first, second] = state.room.questions
+  if (!first || !second || state.room.input || state.room.closed || state.selected !== first.id ||
+      first.revision !== 1 || first.language !== 'kn-IN' || first.text !== prompts.sunday.text ||
+      second.text !== prompts.monday.text || second.language !== 'en-IN') return false
+  const draft = state.drafts.get(first.id)
+  return draft?.source?.id === first.id && draft.source.revision === first.revision &&
+    draft.language === 'kn-IN' && draft.voice === 'chaitra_kn_conversation' &&
+    !draft.interim && !draft.spoken && draft.text === sundayReply
+}
+
 export type FamilyView = {
   questions: readonly ExampleQuestion[]
   replies: readonly Reply[]
   holding: QuestionRef | null
   check?: Understanding
+  recordedId?: string
 }
 
 // The example has no transport, credentials or timer. Use the same input,
@@ -27,6 +43,7 @@ export class Example {
   #guard: TurnGuard
   #state: Turn
   #questions: ExampleQuestion[] = []
+  #recordedId: string | undefined
 
   constructor(locale: Language, tea: boolean) {
     let sequence = 0
@@ -40,6 +57,7 @@ export class Example {
     const family: FamilyView = { questions: [...this.#questions], holding, replies: [...replies] }
     const [check] = this.#guard.checks
     if (check) family.check = check
+    else if (this.#recordedId && replies.length === 1) family.recordedId = this.#recordedId
     return { state: this.#state, family }
   }
 
@@ -100,6 +118,7 @@ export class Example {
     const ticket = this.#guard.sendText({ ...review, voice: 'text' })
     if (!ticket) return false
     this.#guard.delivered(ticket, false)
+    if (matchesRecording(reviewed)) this.#recordedId = ticket.sendId
     this.#state = turn(approved, { type: 'sent', review })
     return true
   }

@@ -28,6 +28,8 @@ function How({ locale, close }: { locale: Language; close: () => void }) {
       <h2 id="guide-title">{t.how}</h2>
       <button className="quiet" onClick={() => dialog.current?.close()}>{t.close} <span aria-hidden="true">×</span></button>
     </div>
+    <h3>{copy[locale].practice}</h3>
+    <p>{t.local}</p>
     <p>{t.translate}</p>
     <p>{t.permission}</p>
     <div className="example-note">
@@ -40,8 +42,6 @@ function How({ locale, close }: { locale: Language; close: () => void }) {
     <h3>{t.live}</h3>
     <ol>{[t.hear, t.suggest, t.speak, t.voice].map(line => <li key={line}>{line}</li>)}</ol>
     <p>{t.unavailable}</p>
-    <h3>{copy[locale].practice}</h3>
-    <p>{t.local}</p>
     <small>{t.rooms}</small>
   </dialog>
 }
@@ -63,7 +63,7 @@ function Landing({ locale, working, unavailable, start, experience, how }: Entry
           </svg>
           {t.try}
         </button>
-        <small id="pace">{room.practice} · {t.duration}</small>
+        <small id="pace">{room.practice} · {t.duration}<span>{t.off}</span></small>
       </div>
       <button className="text-link" disabled={working} onClick={start}>
         {working ? room.connecting : t.start} <Arrow/>
@@ -72,12 +72,11 @@ function Landing({ locale, working, unavailable, start, experience, how }: Entry
     </div>
     <div className="footnote">
       <div className="service-note">
-        <button className="text-link" onClick={how} aria-describedby="service-mode">
+        <button className="text-link" onClick={how}>
           <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
             <circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.5"/>
           </svg>{t.how}
         </button>
-        <small id="service-mode">{t.off}</small>
       </div>
       <p><strong>{t.link}</strong> {t.join}</p>
     </div>
@@ -107,7 +106,7 @@ export function FirstUse(props: Omit<Entry, 'how'> & {
           </button>}
       {!example && <span className="sr-only" id="room-duration">{t.temporary}</span>}
     </header>
-    {example ? <Story {...props} how={how}/>
+    {example ? <Story {...props} how={how} guideOpen={guide}/>
       : <Landing {...props} experience={() => setExample(true)} how={how}/>}
     {guide && <How locale={locale} close={() => setGuide(false)}/>}
   </div>

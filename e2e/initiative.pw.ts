@@ -42,6 +42,7 @@ for (const [first, second, draft, answer, message, language] of [
     try {
       await practice(page, family)
       await question(family, first, language)
+      await page.locator('.quick summary').press('Enter')
       await button(page, en.moment).click()
       await expect(page.locator('textarea')).toHaveValue(en.moment)
       await page.locator('textarea').fill(draft)

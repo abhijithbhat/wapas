@@ -2,14 +2,19 @@ import { createServer } from 'node:http'
 import { expect, type Page } from '@playwright/test'
 import express from 'express'
 import { Gateway } from '../src/server/gateway.ts'
+import { recorderPolicy } from '../scripts/demo/capture.ts'
 import { practice } from '../src/server/practice.ts'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 // The operator and HTTP substitute exist only in this test process. Use the compiled
 // client with real sockets, separate browser contexts and silent PCM samples.
-export async function pair(page: Page, family: Page, send: typeof fetch, blocked = false, read?: (() => Buffer) | 'listen' | 'ideas' | 'translate', now = Date.now) {
+export async function pair(page: Page, family: Page, send: typeof fetch, blocked = false, read?: (() => Buffer) | 'listen' | 'ideas' | 'translate' | 'demo', now = Date.now) {
   const app = express()
   const http = createServer(app)
-  const { io, operator } = practice(app, http, now, new Gateway(() => 'fixture', send, now), undefined, typeof read === 'function' ? read : undefined)
+  const { io, operator } = practice(app, http, now, new Gateway(() => 'fixture', send, now), undefined, typeof read === 'function' ? read : undefined, read === 'demo')
+  if (read === 'demo') app.use((_req, res, next) => {
+    res.set('Content-Security-Policy', recorderPolicy)
+    next()
+  })
   app.use(express.static('dist/client'))
   await new Promise<void>(resolve => http.listen(0, '127.0.0.1', resolve))
   const address = http.address()
@@ -41,8 +46,8 @@ export async function pair(page: Page, family: Page, send: typeof fetch, blocked
   await button(family, 'Join as family').click()
   await expect(button(family, 'New question')).toBeEnabled()
   await expect(page.getByText('Practice · Text replies')).toBeVisible()
-  await page.getByText('Local operator code').click()
-  const code = await page.locator('.operator code').innerText()
+  if (read !== 'demo') await page.getByText('Local operator code').click()
+  const code = await page.locator('.operator code').textContent()
   const command = typeof read === 'string' ? read + ' ' + code + ' verified-5'
     : read ? 'personal ' + code + ' verified-5 own-voice' : 'live ' + code + ' verified-5'
   expect(operator(command)).toContain('Live')

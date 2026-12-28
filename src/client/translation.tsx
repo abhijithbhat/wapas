@@ -121,6 +121,7 @@ export function TranslationPanel(props: Controls) {
   const reading = purpose === 'reading'
   const preview = reading ? state.reading : state.preview
   const source = reading ? question!.language : draft.language
+  const label = reading || live ? t[purpose] : t.written
   const chosen = reading ? state.reading?.language : draft.spoken
   const language = chosen ?? source
   const request = translationFor(state, purpose)
@@ -132,10 +133,10 @@ export function TranslationPanel(props: Controls) {
   return <div className={'translation stack ' + purpose}>
     <button ref={toggle} className="language-toggle quiet" aria-expanded={open} disabled={disabled}
       onClick={() => setOpen(!open)}>
-      <span>{t[purpose]}</span>
+      <span>{label}</span>
       <span>{!chosen && t.original + ' · '}<bdi lang={language}>{languageInfo(language).label}</bdi></span>
     </button>
-    {open && <LanguageButtons label={t[purpose]} language={language} disabled={disabled}
+    {open && <LanguageButtons label={label} language={language} disabled={disabled}
       change={value => {
         if (value !== chosen) act({ type: purpose, language: value })
         setOpen(false)

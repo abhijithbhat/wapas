@@ -6,6 +6,7 @@ import { OriginalLink } from './conversation.tsx'
 import { copy } from './copy.ts'
 import type { ExampleQuestion, FamilyView } from './example.ts'
 import { Portrait } from './family-art.tsx'
+import { Recording } from './recording.tsx'
 import { Meaning } from './understanding.tsx'
 import { storyCopy } from './story-copy.ts'
 
@@ -23,7 +24,7 @@ function Incoming({ question, locale, pending, held }: {
   </div>
 }
 
-function Received({ item, view, locale }: { item: Reply; view: FamilyView; locale: Language }) {
+function Received({ item, view, locale, playback }: { item: Reply; view: FamilyView; locale: Language; playback?: boolean }) {
   const t = copy[locale]
   const original = item.kind === 'clarification' && originalFor(view.replies, item.originalId)
   const source = item.kind === 'reply' && view.questions.find(q => q.id === item.source.id)
@@ -34,7 +35,8 @@ function Received({ item, view, locale }: { item: Reply; view: FamilyView; local
       {' · '}<span lang={item.language}>{languageInfo(item.language).label}</span></small>
     {original && <div className="reference"><OriginalLink original={original} t={t}/>
       <span lang={original.language}>{original.text}</span></div>}
-    <blockquote lang={item.language}>{item.text}</blockquote>
+    <blockquote lang={item.language} id={playback ? 'recorded-words' : undefined}>{item.text}</blockquote>
+    {playback && source && <Recording locale={locale} questionId={source.id} key={locale + item.sendId}/>}
   </article>
 }
 
@@ -43,7 +45,7 @@ type ThreadProps = {
   locale: Language
   separate: boolean
 } & (
-  | { family: true }
+  | { family: true; playback: boolean }
   | { family: false; question: ExampleQuestion | undefined; children: ReactNode; peek: () => void }
 )
 
@@ -57,14 +59,16 @@ export function ConversationThread(props: ThreadProps) {
   const start = questions.findIndex(q => q.id === target?.id)
   const incoming = questions.map(q => <Incoming key={q.id} locale={locale} question={q}
     held={holding?.questionId === q.id} pending={!!sent && sent.source.id !== q.id}/>)
-  const delivered = sent && <Received item={sent} view={props.view} locale={locale}/>
+  const delivered = sent && <Received item={sent} view={props.view} locale={locale}
+    playback={props.family && props.playback && sent.sendId === props.view.recordedId}/>
   const history = <>
     {start < 0 ? incoming : <>
       {incoming.slice(0, start)}
       <div className="thread-link">
-        {incoming.slice(start)}
+        {sent ? incoming[start] : incoming.slice(start)}
         {delivered || (!props.family && props.children)}
       </div>
+      {sent && incoming.slice(start + 1)}
     </>}
     {props.view.check && <Meaning check={props.view.check} locale={locale} family={family}/>}
     {replies.filter(r => r.kind === 'clarification').map(item =>

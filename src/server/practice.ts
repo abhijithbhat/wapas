@@ -104,7 +104,7 @@ function publish(c: Conversation) {
 }
 
 export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, site?: Site,
-  readReference?: () => Buffer) {
+  readReference?: () => Buffer, recording = false) {
   const rooms = new Set<Conversation>()
   let personalUsed = false
   if (site?.origin && (gateway || readReference)) throw new Error('Hosted rooms only support Practice')
@@ -161,7 +161,10 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     const listen = /^listen\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
     const ideas = /^ideas\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
     const translate = /^translate\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
-    const match = own ?? listen ?? ideas ?? translate ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
+    // Only the local recorder opts in. All steps use one room, one grant
+    // and the same gateway allowance. Family permissions remain independent.
+    const demo = recording && !readReference ? /^demo\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line) : null
+    const match = demo ?? own ?? listen ?? ideas ?? translate ?? /^live\s+([0-9a-f]{12})\s+(verified-5)$/.exec(line)
     if (!match) return 'Unavailable · Use status, off, live <code> verified-5, ideas <code> verified-5, translate <code> verified-5 or listen <code> verified-5 after checking Indus.'
     if (active) return 'Unavailable · Live is already active. Type off to stop.'
     if (gateway.depleted) return 'Unavailable · Local test limit reached. Check status and Indus.'
@@ -174,9 +177,9 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       return 'Unavailable · Cannot load SARVAM_API_KEY. Check the server environment or the project’s .env.local in development.'
     }
     if (own) personalUsed = true
-    if (ideas) c.ideas = new Ideas(gateway, c.guard)
-    if (translate) c.translation = { permission: { grant: randomUUID(), allowed: false }, last: 0, job: null }
-    c.speech = new Speech(c, gateway, now, () => update(c), own ? readReference : undefined, !!listen)
+    if (ideas || demo) c.ideas = new Ideas(gateway, c.guard)
+    if (translate || demo) c.translation = { permission: { grant: randomUUID(), allowed: false }, last: 0, job: null }
+    c.speech = new Speech(c, gateway, now, () => update(c), own ? readReference : undefined, !!listen || !!demo)
     update(c)
     return 'Live · up to 5 minutes · off to stop'
   }

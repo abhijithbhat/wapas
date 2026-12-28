@@ -1,7 +1,7 @@
 import type { Language } from '../languages.ts'
 
 const en = {
-  input: 'Input language', reading: 'Read question in', spoken: 'Spoken language',
+  input: 'Input language', reading: 'Read question in', spoken: 'Spoken language', written: 'Send in',
   original: 'Original', useOriginal: 'Use my original words', translate: 'Translate',
   example: 'Try a Practice example', practice: 'Practice example · Check the wording',
   loading: 'Translating… You can type instead.', provider: 'Translation · Check the wording',
@@ -24,7 +24,7 @@ const en = {
 export const translationCopy: Record<Language, typeof en> = {
   'en-IN': en,
   'kn-IN': {
-    input: 'ಬರೆಯುವ ಭಾಷೆ', reading: 'ಪ್ರಶ್ನೆ ಓದುವ ಭಾಷೆ', spoken: 'ಮಾತನಾಡುವ ಭಾಷೆ',
+    input: 'ಬರೆಯುವ ಭಾಷೆ', reading: 'ಪ್ರಶ್ನೆ ಓದುವ ಭಾಷೆ', spoken: 'ಮಾತನಾಡುವ ಭಾಷೆ', written: 'ಕಳುಹಿಸುವ ಭಾಷೆ',
     original: 'ಮೂಲ', useOriginal: 'ನನ್ನ ಮೂಲ ಪದಗಳನ್ನೇ ಬಳಸಿ', translate: 'ಅನುವಾದಿಸಿ',
     example: 'ಅಭ್ಯಾಸದ ಉದಾಹರಣೆ ನೋಡಿ', practice: 'ಅಭ್ಯಾಸದ ಉದಾಹರಣೆ · ಪದಗಳನ್ನು ಪರಿಶೀಲಿಸಿ',
     loading: 'ಅನುವಾದವಾಗುತ್ತಿದೆ… ನೀವೇ ಬರೆಯಬಹುದು.', provider: 'ಅನುವಾದ · ಪದಗಳನ್ನು ಪರಿಶೀಲಿಸಿ',
@@ -45,7 +45,7 @@ export const translationCopy: Record<Language, typeof en> = {
     insert: 'ಸೇರಿಸಲು ಒತ್ತಿ', recipient: 'ಸ್ವೀಕರಿಸುವವರು', same: 'ಒಂದೇ ಭಾಷೆ · ಮೂಲ ಪದಗಳ ಬಳಕೆ',
   },
   'ml-IN': {
-    input: 'എഴുതുന്ന ഭാഷ', reading: 'ചോദ്യം വായിക്കുന്ന ഭാഷ', spoken: 'സംസാരിക്കുന്ന ഭാഷ',
+    input: 'എഴുതുന്ന ഭാഷ', reading: 'ചോദ്യം വായിക്കുന്ന ഭാഷ', spoken: 'സംസാരിക്കുന്ന ഭാഷ', written: 'അയയ്ക്കുന്ന ഭാഷ',
     original: 'മൂലരൂപം', useOriginal: 'എന്റെ സ്വന്തം വാക്കുകൾ ഉപയോഗിക്കുക', translate: 'പരിഭാഷപ്പെടുത്തുക',
     example: 'പരിശീലന ഉദാഹരണം കാണുക', practice: 'പരിശീലന ഉദാഹരണം · വാക്കുകൾ പരിശോധിക്കുക',
     loading: 'പരിഭാഷപ്പെടുത്തുന്നു… പകരം സ്വയം എഴുതാം.', provider: 'പരിഭാഷ · വാക്കുകൾ പരിശോധിക്കുക',

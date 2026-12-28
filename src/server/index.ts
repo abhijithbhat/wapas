@@ -1,7 +1,6 @@
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { readKey } from './credential.ts'
 import { createInterface } from 'node:readline'
-import { parseEnv } from 'node:util'
 import express, { type ErrorRequestHandler } from 'express'
 import { serverSettings, trustedHost } from './hosting.ts'
 import { practice } from './practice.ts'
@@ -30,12 +29,8 @@ app.use((req, res, next) => {
   if (origin) res.set('Cache-Control', 'no-store')
   next()
 })
-function readKey() {
-  if (process.env.SARVAM_API_KEY !== undefined || !dev) return process.env.SARVAM_API_KEY
-  return parseEnv(readFileSync('.env.local', 'utf8')).SARVAM_API_KEY
-}
 const local = !origin && host === '127.0.0.1' && process.stdin.isTTY
-const gateway = local ? new Gateway(readKey, fetch, Date.now, thresholds(process.env)) : undefined
+const gateway = local ? new Gateway(() => readKey(dev), fetch, Date.now, thresholds(process.env)) : undefined
 const reference = local && process.env.WAPAS_PERSONAL_VOICE === '1' ? readOwnerReference : undefined
 const { operator } = practice(app, http, Date.now, gateway, site, reference)
 

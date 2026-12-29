@@ -25,13 +25,17 @@ export function diagnostic(stage: Stage, issue: Issue, status?: number) {
 // One report per invocation, even when two requests race within a room.
 export class Report {
   issue?: Issue
+  stage?: Stage
   fail(stage: Stage, issue: Issue, status?: number) {
     this.issue = issue
+    this.stage = stage
     diagnostic(stage, issue, status)
     return null
   }
   reject(res: Response, code: number, fallback: Issue = 'unavailable') {
     if (!this.issue) this.fail('voice', fallback)
-    if (!res.destroyed && !res.headersSent) res.set('X-Wapas-Issue', this.issue!).sendStatus(code)
+    if (!res.destroyed && !res.headersSent) {
+      res.set('X-Wapas-Stage', this.stage!).set('X-Wapas-Issue', this.issue!).sendStatus(code)
+    }
   }
 }

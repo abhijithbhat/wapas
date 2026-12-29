@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { voiceProblem, Wording } from './voice-feedback.tsx'
+import { type Operation, processingProblem, VoiceFailure, voiceProblem, Wording } from './voice-feedback.tsx'
 import type { SpeakerGender } from '../translation.ts'
 import type { Guest, Role, VoiceNote } from '../protocol.ts'
 import { at, maxText, type Room } from '../room.ts'
@@ -22,7 +22,7 @@ export function channel(guest: Guest, role: Role, room: Room, live: boolean, con
         ...(clip ? { 'Content-Type': 'audio/wav', 'X-Voice': body } : { 'Content-Type': 'application/json' }) },
       body: clip ?? body, signal: AbortSignal.any([signal, AbortSignal.timeout(32_000)]),
     })
-    if (!response.ok) throw new Error(response.headers.get('X-Wapas-Issue') ?? '')
+    if (!response.ok) throw new VoiceFailure(response)
     return response
   }
   return { guest, live, role, room, connected, post }
@@ -136,8 +136,7 @@ function Assistance({ note, locale }: { note: VoiceNote; locale: Language }) {
     const request = new AbortController()
     job.current = request
     const base = { op: 'process', id: note.id, consent: true, source }
-    let transcribing = !result
-    let step = mic.transcribe
+    let step: Operation = 'saaras'
     async function words(language?: Language) {
       const res = await link.post({ ...base, target: language }, request.signal)
       const data: Reading = await res.json()
@@ -150,15 +149,16 @@ function Assistance({ note, locale }: { note: VoiceNote; locale: Language }) {
       if (!result) {
         setBusy(mic.pending)
         await words()
-        transcribing = false
       }
-      if (target) {
-        step = t.read
+      // Read then Listen for the same language already has a checked reading.
+      // Synthesis still goes through the server, which rechecks the current grant.
+      if (target && !(voice && result?.target === target && result.text)) {
+        step = 'translate'
         setBusy(tr.loading)
         await words(target)
       }
       if (voice) {
-        step = t.listen
+        step = 'bulbul'
         setBusy(t.generating)
         const res = await link.post({ ...base, target, speaker: voice }, request.signal)
         const blob = await res.blob()
@@ -167,8 +167,8 @@ function Assistance({ note, locale }: { note: VoiceNote; locale: Language }) {
       }
     } catch (error) {
       if (!request.signal.aborted) {
-        if (transcribing) setRetry(true)
-        setFailed(step + ' · ' + voiceProblem(error, locale))
+        if (step === 'saaras') setRetry(true)
+        setFailed(processingProblem(error, locale, step))
       }
     } finally {
       if (job.current === request) {

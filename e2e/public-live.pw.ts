@@ -10,7 +10,7 @@ import { microphone } from './microphone.ts'
 import { ask } from './pair.ts'
 import { chat, prism } from '../tests/ideas.ts'
 import { copy } from '../src/client/copy.ts'
-import { languages } from '../src/languages.ts'
+import { languages, type Language } from '../src/languages.ts'
 import { deferred, wav } from '../tests/wav.ts'
 
 const hi = 'मैं कल आ रही हूँ।'
@@ -20,7 +20,8 @@ const reply = 'मैं इंतज़ार करूँगा।'
 const en = translationCopy['en-IN']
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-async function setup(browser: Browser, primary: Page, run: (family: Page, calls: string[], pair: () => Promise<[Page, Page]>) => Promise<void>, fault?: 'translate' | 'transcribe' | 'detect' | 'speak' | Promise<Response>) {
+type VoiceFixture = { transcripts: string[]; translate: (input: string, target: Language) => string }
+async function setup(browser: Browser, primary: Page, run: (family: Page, calls: string[], pair: () => Promise<[Page, Page]>) => Promise<void>, fault?: 'translate' | 'transcribe' | 'detect' | 'speak' | Promise<Response>, fixture?: VoiceFixture) {
   const app = express()
   const http = createServer(app)
   const origin = 'https://example.onrender.com'
@@ -31,6 +32,7 @@ async function setup(browser: Browser, primary: Page, run: (family: Page, calls:
     if (init?.body instanceof FormData) {
       const code = init.body.get('language_code')
       calls.push('stt/' + code)
+      if (fixture) return Response.json({ transcript: fixture.transcripts.shift(), language_code: code === 'unknown' ? 'kn-IN' : code })
       if (fault === 'detect' && code === 'unknown') return Response.json({ transcript: 'private', language_code: 'unknown' })
       if (fault === 'transcribe') return new Response('', { status: 503 })
       return Response.json({ transcript: code === 'kn-IN' ? kn : hi, language_code: code === 'kn-IN' ? 'kn-IN' : 'hi-IN' })
@@ -47,6 +49,7 @@ async function setup(browser: Browser, primary: Page, run: (family: Page, calls:
     if (String(url).endsWith('/translate')) {
       const { input, source_language_code: source, target_language_code: target } = body
       calls.push(source + '/' + target + '/' + input + (body.speaker_gender ? '/' + body.speaker_gender : ''))
+      if (fixture) return Response.json({ source_language_code: source, translated_text: fixture.translate(input, target) })
       if (fault === 'translate') return new Response('', { status: 503 })
       return Response.json({ source_language_code: source, translated_text: target === 'hi-IN' ?
         reply : target === 'kn-IN' ? 'ನಾನು ನಾಳೆ ಬರುತ್ತೇನೆ.' : input === hi ? te : 'కొత్త కుండ ఎక్కడ ఉంది?' })
@@ -104,11 +107,11 @@ async function enable(page: Page, family: Page) {
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
 }
-async function record(page: Page, family = true, during?: () => Promise<void>) {
+async function record(page: Page, family = true, during?: () => Promise<void>, hint = family ? 'unknown' : 'kn-IN') {
   await button(page, family ? 'Ask by voice' : 'Record voice').click()
-  if (!family) {
+  if (hint !== 'unknown') {
     await page.getByLabel('Detect language automatically').uncheck()
-    await page.locator('.mic select').selectOption('kn-IN')
+    await page.locator('.mic select').selectOption(hint)
   }
   await page.getByRole('checkbox', { name: /Allow the microphone/ }).check()
   await button(page, 'Start recording').click()
@@ -213,7 +216,7 @@ test('public original · provider failure keeps playback, rejoin restores privat
     await card.locator('summary').click()
     await card.getByRole('checkbox').check()
     await button(page, 'Read in my language').click()
-    await expect(card.getByRole('alert')).toBeVisible()
+    await expect(card.getByRole('alert')).toContainText('Translation · Service unavailable')
     await button(page, 'Play original').click()
     await expect(button(page, 'Replay')).toBeVisible()
     await page.locator('#draft').fill('Something private')
@@ -360,7 +363,7 @@ test('a failed synthetic listening request preserves the translation and origina
     await card.getByRole('checkbox').check()
     await card.getByLabel('Listen in my language', { exact: true }).selectOption('kn-IN')
     await button(page, 'Listen in my language').click()
-    await expect(card.getByRole('alert')).toBeVisible()
+    await expect(card.getByRole('alert')).toContainText('Synthetic speech · Service unavailable')
     await expect(card.getByText('ನಾನು ನಾಳೆ ಬರುತ್ತೇನೆ.')).toBeVisible()
     await expect(button(page, 'Play')).toHaveCount(0)
     await button(page, 'Play original').click()
@@ -395,7 +398,7 @@ test('an unsupported detection can be retried on the received recording in Kanna
     await card.locator('summary').click()
     await card.getByRole('checkbox').check()
     await button(page, 'Transcribe').click()
-    await expect(card.getByRole('alert')).toContainText('Choose the spoken language')
+    await expect(card.getByRole('alert')).toContainText('Transcribe · Choose the spoken language')
     await expect(card.getByText('private', { exact: true })).toHaveCount(0)
     await button(page, 'Play original').click()
     await expect(button(page, 'Replay')).toBeVisible()
@@ -455,4 +458,91 @@ test('family can retry private recognition on the same clip and edit it without 
     await expect(page.getByText(kn, { exact: false })).toHaveCount(0)
     expect(calls).toEqual(['stt/unknown', 'stt/kn-IN'])
   }, 'detect')
+})
+
+const sundayQuestion = 'ಅಪ್ಪಾ, ನಾನು ಭಾನುವಾರ ಬರಲಾ?'
+const sundayAnswer = 'ಹೌದು ಮಗಳೇ, ಭಾನುವಾರ ಮಧ್ಯಾಹ್ನ ಬಾ.'
+const readings = {
+  'ta-IN': 'ஆம் மகளே, ஞாயிற்றுக்கிழமை மதியம் வா.',
+  'en-IN': 'Yes dear, come on Sunday afternoon.',
+  'hi-IN': 'हाँ बेटी, रविवार दोपहर को आना।',
+  'ml-IN': 'അതെ മോളേ, ഞായറാഴ്ച ഉച്ചയ്ക്ക് വരൂ.',
+} as const
+
+for (const hint of ['unknown', 'kn-IN']) test('original question and reply · private language switching · ' + hint, async ({ page, browser }) => {
+  test.setTimeout(50_000)
+  await setup(browser, page, async (family, calls) => {
+    await record(family, true, undefined, hint)
+    await share(family)
+    await listen(page, 'ta-IN', 'அப்பா, நான் ஞாயிற்றுக்கிழமை வரலாமா?')
+    await record(page, false, undefined, hint)
+    await share(page)
+    const note = family.locator('.voice-note').first()
+    await note.getByRole('button', { name: 'Play original' }).click()
+    await expect(button(family, 'Replay')).toBeVisible()
+    await note.locator('summary').click()
+    await note.getByRole('checkbox').check()
+    let requests = 0
+    family.on('request', r => { if (r.url().endsWith('/api/voice')) requests++ })
+    await button(family, 'Transcribe').click()
+    await expect(note.getByText(sundayAnswer, { exact: true })).toBeVisible()
+    for (const [language, translated] of Object.entries(readings)) {
+      await note.getByLabel('Read in my language', { exact: true }).selectOption(language)
+      await button(family, 'Read in my language').click()
+      await expect(note.getByText(translated, { exact: true })).toBeVisible()
+      await note.getByLabel('Listen in my language', { exact: true }).selectOption(language)
+      await button(family, 'Listen in my language').click()
+      await button(family, 'Play').click()
+      await expect(note.getByRole('button', { name: 'Replay', exact: true })).toHaveCount(2)
+      await expect(page.getByText(translated, { exact: true })).toHaveCount(0)
+      expect(calls.at(-1)).toBe('tts/' + language + '/' + translated + '/' +
+        languages.find(l => l.code === language)!.voices[0].speaker)
+    }
+    // A successful Read does not require a second reading request to Listen.
+    expect(requests).toBe(9)
+    expect(calls.filter(c => c.startsWith('stt/'))).toEqual(['stt/' + hint, 'stt/' + hint])
+    expect(calls.filter(c => c.includes(sundayAnswer))).toHaveLength(4)
+  }, undefined, {
+    transcripts: [sundayQuestion, sundayAnswer],
+    translate: (input, target) => input === sundayQuestion ? 'அப்பா, நான் ஞாயிற்றுக்கிழமை வரலாமா?'
+      : readings[target as keyof typeof readings],
+  })
+})
+
+test('a text question can receive a short voice answer with a regional affirmative', async ({ page, browser }) => {
+  await setup(browser, page, async (family, calls) => {
+    await ask(family, sundayQuestion)
+    await record(page, false)
+    await share(page)
+    await listen(family, 'ta-IN', 'ஆமாம்.')
+    expect(calls).toEqual(['stt/kn-IN', 'kn-IN/ta-IN/ಹೌದು.', 'tts/ta-IN/ஆமாம்./vijay_ta_narration'])
+  }, undefined, { transcripts: ['ಹೌದು.'], translate: () => 'ஆமாம்.' })
+})
+
+test('the family listener can recover from a blocked translation without re-recording or sending the draft', async ({ page, browser }) => {
+  let first = true
+  await setup(browser, page, async (family, calls) => {
+    await ask(family, sundayQuestion)
+    await record(page, false)
+    await share(page)
+    const card = family.locator('.voice-note')
+    await card.locator('summary').click()
+    await card.getByRole('checkbox').check()
+    await button(family, 'Listen in my language').click()
+    await expect(card.getByRole('alert')).toContainText('Translation · Could not verify the meaning')
+    await expect(card.getByText('Nothing is fine.')).toHaveCount(0)
+    await expect(button(family, 'Play')).toHaveCount(0)
+    await button(family, 'Play original').click()
+    await expect(button(family, 'Replay')).toBeVisible()
+    expect(calls).toHaveLength(2)
+    await button(family, 'Listen in my language').click()
+    await expect(card.getByText('Everything is fine.')).toBeVisible()
+    await expect(button(family, 'Play')).toBeVisible()
+    expect(calls).toHaveLength(4)
+    expect(calls.filter(c => c.startsWith('stt/'))).toHaveLength(1)
+  }, undefined, { transcripts: ['ಎಲ್ಲ ಚೆನ್ನಾಗಿದೆ.'], translate: () => {
+    if (!first) return 'Everything is fine.'
+    first = false
+    return 'Nothing is fine.'
+  } })
 })

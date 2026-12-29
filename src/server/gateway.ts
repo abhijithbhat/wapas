@@ -70,7 +70,7 @@ export class Gateway {
     // Leave room for a separate Speak. Never retry via another language.
     if (this.#attempts + 1 >= this.#limit || this.#reserved + reserve >= this.#limit) return report.fail('translate', 'limit')
     return this.#run('translate', report, roomId, cancelled, bytes, reserve, (key, signal) =>
-      translate(this.#send, key, request, body, signal), false, 6000)
+      translate(this.#send, key, request, body, signal, report), false, 6000)
   }
 
   // One deliberate request may consume two separately reserved attempts.
@@ -192,7 +192,7 @@ export class Gateway {
       const result = await Promise.race([run(grant.key, signal), stop])
       signal.throwIfAborted()
       if (this.#grant !== grant || !this.live(roomId)) return report.fail(stage, 'stale')
-      if (result === null) return report.fail(stage, stage === 'drafts' ? 'unsafe' : 'response', 200)
+      if (result === null && !report.issue) return report.fail(stage, stage === 'drafts' ? 'unsafe' : 'response', 200)
       return result
     } catch (error) {
       // Never propagate provider errors or retry automatically. Private operator

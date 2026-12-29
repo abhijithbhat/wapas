@@ -56,23 +56,41 @@ export function practiceTranslation({ input, source, target }: Translation) {
     row[source].endsWith('?') === input.trim().endsWith('?'))?.[target] ?? null
 }
 
+// Include inflected weekday stems. A changed or missing day blocks the
+// candidate even if the rest of the wording varies.
 const days = [
-  /\bsunday\b|ಭಾನುವಾರ|ഞായറാഴ്ച|रविवार|इतवार|ஞாயிற|ఆదివారం|রবিবার|রোববার|રવિવાર|ਐਤਵਾਰ|ਰਵਿਵਾਰ|ରବିବାର/iu,
-  /\bmonday\b|ಸೋಮವಾರ|തിങ്കളാഴ്ച|सोमवार|திங்கள்|திங்கட்|సోమవారం|সোমবার|સોમવાર|ਸੋਮਵਾਰ|ସୋମବାର/iu,
+  /\bsunday\b|ಭಾನುವಾರ|ರವಿವಾರ|ഞായറാഴ്|ഞായർ|रविवार|इतवार|ஞாயிற|ఆదివార|রবিবার|রোববার|રવિવાર|ਐਤਵਾਰ|ਰਵਿਵਾਰ|ରବିବାର/iu,
+  /\bmonday\b|ಸೋಮವಾರ|തിങ്കള|തിങ്കൾ|सोमवार|திங்கள|திங்கட்|సోమవార|সোমবার|સોમવાર|ਸੋਮਵਾਰ|ସୋମବାର/iu,
+  /\btuesday\b|ಮಂಗಳವಾರ|ചൊവ്വ|मंगलवार|मंगळवार|செவ்வாய|మంగళవార|মঙ্গলবার|મંગળવાર|ਮੰਗਲਵਾਰ|ମଙ୍ଗଳବାର/iu,
+  /\bwednesday\b|ಬುಧವಾರ|ബുധന|ബുധൻ|बुधवार|புதன|బుధవార|বুধবার|બુધવાર|ਬੁੱਧਵਾਰ|ବୁଧବାର/iu,
+  /\bthursday\b|ಗುರುವಾರ|വ്യാഴ|गुरुवार|गुरूवार|बृहस्पतिवार|வியாழ|గురువార|বৃহস্পতিবার|ગુરુવાર|ਵੀਰਵਾਰ|ਗੁਰੂਵਾਰ|ଗୁରୁବାର/iu,
+  /\bfriday\b|ಶುಕ್ರವಾರ|വെള്ളിയ|വെള്ളി$|शुक्रवार|வெள்ளிக்கிழமை|శుక్రవార|শুক্রবার|શુક્રવાર|ਸ਼ੁੱਕਰਵਾਰ|ਸ਼ੁੱਕਰਵਾਰ|ଶୁକ୍ରବାର/iu,
+  /\bsaturday\b|ಶನಿವಾರ|ശനിയ|ശനി$|शनिवार|சனிக்கிழமை|శనివార|শনিবার|શનિવાર|ਸ਼ਨੀਵਾਰ|ਸ਼ਨੀਵਾਰ|ଶନିବାର/iu,
 ]
+
+// Test word boundaries after punctuation normalization. An Indic consonant
+// cluster can be part of an affirmative word as well as a negative suffix.
 const negations = [
-  /\b(?:no|not|never|undecided)\b|n['’]t\b/iu,
-  /ಇಲ್ಲ|ಲ್ಲ(?:\s|$)|ಬೇಡ|ಬಾರದು|ಇನ್ನೂ ನಿರ್ಧರಿಸಬೇಕಿದೆ/u,
-  /ഇല്ല|വേണ്ട|രുത്|ില്ല|ല്ല(?:\s|$)|ഇനിയും തീരുമാനിക്കാനുണ്ട്/u,
-  /नही|मत\s|नको|नाही|नका|नये/u,
-  /இல்லை|வில்லை|மாட்ட|வேண்டா|வராதே/u,
-  /కాదు|లేదు|రాదు|వద్దు/u,
-  /না(?:\s|$)|নেই|নি$|নয়/u,
-  /નહીં|નથી|નહિ|ન આવ|ના આવ/u,
-  /ਨਹੀਂ|ਨਾ ਆ|ਨਾਂ ਆ/u,
-  /ନାହିଁ|ନୁହେଁ|ନାହଁ|ନ ଆ/u,
+  /\b(?:no|not|never|nothing|nobody|cannot|undecided)\b|n['’]t\b/iu,
+  /ಇಲ್ಲ(?!ಿ|ೀ)|ಬೇಡ|ಬಾರದು|ಇನ್ನೂ ನಿರ್ಧರಿಸಬೇಕಿದೆ/u,
+  /ഇല്ല|വേണ്ട|രുത്|ില്ല|ഇനിയും തീരുമാനിക്കാനുണ്ട്/u,
+  /नही|(?:^|\s)मत(?:\s|$)|नको|नाही|नका|नये/u,
+  /இல்லை|வில்லை|மாட்ட|வேண்டா|வராதே|கூடாது/u,
+  /కాదు|లేదు|రాదు|వద్దు|కూడదు/u,
+  /(?:^|\s)না(?:\s|$)|নেই|নি$|নয়/u,
+  /નહીં|નથી|નહિ|(?:^|\s)ના?(?:\s|$)/u,
+  /ਨਹੀ|(?:^|\s)ਨਾਂ?(?:\s|$)/u,
+  /ନାହିଁ|ନୁହେଁ|ନାହଁ|(?:^|\s)ନା?(?:\s|$)/u,
 ]
-const negative = (text: string) => negations.some(pattern => pattern.test(text))
+function negative(text: string) {
+  const words = text.replace(/[^\p{L}\p{M}'’]+/gu, ' ').trim()
+  // Distinguish productive negative endings from common positive words
+  // with the same final cluster, including joined forms of the quantifier.
+  return words.split(' ').some(word =>
+    (word.endsWith('ಲ್ಲ') && !word.endsWith('ಎಲ್ಲ') && !word.endsWith('ೆಲ್ಲ')) ||
+    (word.endsWith('ല്ല') && word !== 'നല്ല' && word !== 'എല്ല' && word !== 'വല്ല')) ||
+    negations.some(pattern => pattern.test(words))
+}
 
 // Decimal digits in these nine Indic blocks all start at offset 0x66.
 const numbers = (text: string) => text.replace(/[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/gu, digit =>
@@ -80,6 +98,31 @@ const numbers = (text: string) => text.replace(/[०-९০-৯੦-੯૦-૯୦
   .match(/\p{Nd}+(?:[:./-]\p{Nd}+)*/gu)?.join('|') ?? ''
 const unsafe = /[\p{Cc}\p{Surrogate}\p{Bidi_Control}\uFFFD]/u
 const bare = (text: string) => key(text).replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, '')
+
+// Lexical forms only. These classify complete short answers, never supply
+// output or authorize expanding a yes/no into a different statement.
+const affirmatives: Partial<Record<Language, string[]>> = {
+  'en-IN': ['yeah', 'yep'], 'kn-IN': ['ಹೌದ್', 'ಹಾಂ'], 'ml-IN': ['അതേ', 'ഉവ്വ്'],
+  'hi-IN': ['हां', 'जी हाँ', 'जी हां'], 'ta-IN': ['ஆமாம்', 'ஆமா'], 'te-IN': ['అవునండి'],
+  'mr-IN': ['होय'], 'bn-IN': ['হ্যা'], 'gu-IN': ['હાં'], 'pa-IN': ['ਹਾਂ ਜੀ'],
+}
+const negatives: Partial<Record<Language, string[]>> = {
+  'en-IN': ['nope'], 'kn-IN': ['ಇಲ್ಲಾ'], 'ml-IN': ['അല്ല'], 'hi-IN': ['नही', 'जी नहीं'],
+  'te-IN': ['లేదు', 'కాదండి'], 'gu-IN': ['નહીં'], 'pa-IN': ['ਨਹੀ'], 'od-IN': ['ନାହିଁ', 'ନୁହେଁ'],
+}
+function polarity(word: string, language: Language) {
+  if (word === key(yes[language]) || affirmatives[language]?.includes(word)) return 'yes'
+  if (word === key(no[language]) || negatives[language]?.includes(word)) return 'no'
+  return null
+}
+
+function shortAnswer(word: string) {
+  for (const { code } of languages) {
+    const sense = polarity(word, code)
+    if (sense) return sense
+  }
+  return null
+}
 
 function inTargetScript(text: string, language: Language) {
   const { script } = languageInfo(language)
@@ -93,13 +136,21 @@ function inTargetScript(text: string, language: Language) {
 export function candidate({ input, source, target }: Translation, text: string) {
   if (!direct(source, target) || !input.trim() || text.length > maxText || unsafe.test(text) ||
       !inTargetScript(text, target) || key(input) === key(text) || numbers(input) !== numbers(text)) return null
-  for (const literal of [yes, no]) {
-    if (Object.values(literal).some(word => bare(input) === key(word))) {
-      return bare(text) === key(literal[target]) ? text : null
-    }
+  const original = bare(input)
+  const translated = bare(text)
+  // Mixed speech may contain a stand-alone answer in another supported language.
+  const before = shortAnswer(original)
+  const after = polarity(translated, target)
+  if (before || after) return before === after ? text : null
+
+  const first = (s: string) => s.split(/[\s\p{P}]/u, 1)[0]!
+  const from = polarity(first(original), source)
+  const to = polarity(first(translated), target)
+  if (from && to) {
+    if (from !== to) return null
+    // A leading “No” on both sides must not mask a dropped “don't” later.
+    if (negative(original.slice(first(original).length)) !== negative(translated.slice(first(translated).length))) return null
   }
-  const original = key(input)
-  const translated = key(text)
   if (negative(original) !== negative(translated) ||
       days.some(pattern => pattern.test(original) !== pattern.test(translated))) return null
   return text

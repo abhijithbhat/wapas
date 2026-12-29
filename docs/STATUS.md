@@ -1,5 +1,15 @@
 # Wapas status
 
+## Stage 11C.1 · Voice translation in both directions
+
+**Local changes on main, base `9d0173f`.** No commit, push, deployment or billing change. See [test evidence](TESTING.md#stage-11c1) for the owner's observation, controlled reproduction and Live checks.
+
+- The shared candidate check incorrectly treated a positive Kannada quantifier as negative. A real English translation returned HTTP 200 and was discarded. A separate fixture reproduced rejection of a valid short Tamil affirmative. Swapping the same fixture between senders moved the error with the words. Same-language processing reused the transcript. The complete Sunday exchange also passed on the unmodified build. There is no evidence that one role lacked access.
+- Both directions use the updated checks for short forms, negation, weekday preservation, script and numbers. Rejected candidates cannot be cached or synthesized. A stage and category identify failure without exposing content. Listen reuses the current reading and still requires an authenticated request to the server. Room isolation, sender permission, listener consent, playback gesture, limits and interruption checks remain active.
+- In two isolated Chrome contexts using a local public Live replica and genuine provider responses, Father received the Kannada question in Tamil. Daughter read and played Father's reply in Tamil, English, Hindi and Malayalam. The isolated false rejection passed after correction. A short Kannada negative played in English and an English voice reply was read in Kannada. The stage reached **40/40 estimated credits** with stock audio only.
+- Offline verification passed 751 Vitest cases across 19 files, including all 121 language pairs for each sender. Playwright passed 41 WebKit checks. Chrome passed all 21 hosted and public checks with a clean exit using one worker. The initial parallel Chrome run passed its assertions but timed out during worker shutdown. `npm run lint`, `npm run typecheck`, `npm run build` and `git diff --check` passed. The existing Vite bundle-size advisory remains.
+- Open risks include unseen wording, mixed speech and ambiguity outside the lexical checks. The physical symptom across all ten targets could not be reproduced verbatim. The matrix uses fixtures and has no native-speaker review. A separately authorized two-phone check should repeat a short and a complete reply in both directions and capture only stage, issue and status if processing fails. Use a fresh allowance for any Live calls.
+
 ## Stage 11B · Received voice, suggestions and translation wording
 
 **Local revision on main, base `6aa7e52`.** No commit, push, deployment or billing change. The existing deployment was exercised with non-sensitive stock audio. It still runs the earlier behavior.

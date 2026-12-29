@@ -1,3 +1,31 @@
+# Stage 11C.1
+
+## Received voice translation
+
+**Physical observation supplied by the owner.** After 11B, a Kannada original from the participant played on the family phone. Kannada processing worked. Read and Listen failed for all ten other targets. The opposite direction worked. No physical recording, transcript or incident log was collected.
+
+**Reproduction and cause.** In two Chrome contexts, the complete supplied Sunday question and answer worked even on the unmodified build. A controlled transcript reproduced the asymmetric symptom. A positive Kannada reply containing the quantifier ಎಲ್ಲ was treated as negative because its last letters also end some negative verbs. Read rejected a valid translation and Listen stopped before synthesis. Kannada reused the transcript. Moving the same fixture to the other role moved the failure with it. A separate test reproduced rejection of the Tamil affirmation ஆமாம் when the guard expected only ஆம். Both defects were in the shared validator. We found no direction-specific discrepancy in consent checks, note ownership, recognition, grant rotation, caching or speaker selection. These findings do not establish the exact wording or cause of every physical failure.
+
+## Genuine Live evidence
+
+Two isolated Chrome contexts used the production bundle, public Live Render configuration and HTTPS origin routed to a loopback server. This allowed checking upstream status and validation results without deploying. Chrome MediaRecorder recorded non-sensitive stock speech through a synthetic input. Each party granted Live separately. The sender allowed processing, the recipient played the original and opted into processing, and translated playback required a tap. These were real [Saaras](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe), [Translate](https://docs.sarvam.ai/api-reference/text/translate-text) and [Bulbul](https://docs.sarvam.ai/api-reference/text-to-speech/convert) calls.
+
+| Check | Observed |
+| --- | --- |
+| Before changes, automatic detection | Daughter's Kannada Sunday question was recognized, read and played in Tamil. The wording varied slightly after recognition. Father's full Kannada reply was recognized, read and played in Tamil, English, Hindi and Malayalam. |
+| Before changes, text question and original reply | An explicit Kannada short affirmative translated to Tamil. The spoken positive example was transcribed with different wording and passed in English and Tamil. The alternate Tamil affirmation was exercised separately with a fixture. |
+| Exact text isolated from recognition | Direct Kannada → English with the supplied positive phrase returned HTTP 200. Before changes Wapas rejected it. On a second real call, the old validator rejected the same provider result accepted by the new one. The only failing check was source negation. |
+| Repaired build, explicit Kannada | Both transcriptions matched the requested scripts after punctuation and spacing normalization. Father read the question in Tamil. Daughter transcribed the original answer and read and played it in Tamil, English, Hindi and Malayalam. One recognition for the reply, one direct translation and one synthesis per target. |
+| Repaired build, text questions | A short Kannada negative was transcribed, translated and played in English. A separate original reply recorded from English stock speech was transcribed and read in Kannada. The English check verified the direct route and day, with wording variation. |
+
+The stage reserved **40/40 estimated credits** including stock source creation. No further Live calls under this allowance. Playback was checked by browser state. No human language evaluation, physical microphone retest, deployment or billing change. The remaining pairs have fixture coverage only in this stage.
+
+## Offline checks
+
+- The guest store matrix covers 121 source/target pairs for each sender. It checks same-language bypass, request metadata, one translation per new target, stock speaker, audio reuse, original bytes and consent reset. Polarity tests cover regional variants, reversed answers and expanded short replies.
+- Browser fixtures cover automatic and explicit language selection, switching across four listening languages, the original after a typed question, distinct failure stages and recovery without re-recording. A rejected candidate never reaches the reading cache or Bulbul. After Read, Listen for the same target uses one authenticated synthesis request. Limits and consent checks remain active.
+- Next physical check after a separately authorized release and allowance — use only fictional plans. Repeat an identical reply from each device. Try Read followed by Listen, then Listen directly on a different target. On failure record only the direction, language codes, step, issue and numeric status. Do not share audio, words, tokens or room links.
+
 # Stage 11B
 
 ## Incident and diagnosis

@@ -8,7 +8,8 @@ export function direct(source: Language, target: Language) {
   return source !== target && supported.has(source) && supported.has(target)
 }
 
-export type Translation = { source: Language; target: Language; input: string }
+export type SpeakerGender = 'Male' | 'Female'
+export type Translation = { source: Language; target: Language; input: string; gender?: SpeakerGender }
 export type Purpose = 'reading' | 'spoken'
 export type Preview = Readonly<{
   language: Language

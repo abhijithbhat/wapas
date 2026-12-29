@@ -1,4 +1,5 @@
 import type { Review } from '../room.ts'
+import { ProviderError } from './diagnostics.ts'
 import { sampleRate, speakable, stockVoice } from '../languages.ts'
 import { readAudioResponse, samples } from './audio.ts'
 
@@ -27,7 +28,9 @@ export async function convert(send: typeof fetch, key: string, body: string, sig
     body,
   })
   const { audios } = await readAudioResponse(response, signal)
-  if (!Array.isArray(audios) || !audios.length || audios.length > 16) throw new Error('Speech unavailable')
-  const pcm = Buffer.concat(audios.map(samples))
-  return Uint8Array.from(pcm).buffer
+  if (!Array.isArray(audios) || !audios.length || audios.length > 16) throw new ProviderError('response', 200)
+  try {
+    const pcm = Buffer.concat(audios.map(samples))
+    return Uint8Array.from(pcm).buffer
+  } catch { throw new ProviderError('response', 200) }
 }

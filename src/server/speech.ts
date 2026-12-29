@@ -4,6 +4,7 @@ import type { Conversation } from './practice.ts'
 import type { Gateway } from './gateway.ts'
 import { stockVoice, type Language } from '../languages.ts'
 import type { PersonalAction, Role, SpeakRequest } from '../protocol.ts'
+import { Report } from './diagnostics.ts'
 import { Consent } from './consent.ts'
 
 type Job = {
@@ -63,18 +64,18 @@ export class Speech {
   }
 
   // Keep the transcript out of snapshots, question history and the other socket.
-  async recognize(generation: number, attempt: number, language: Language | 'unknown', bytes: Buffer, abort: AbortController) {
+  async recognize(generation: number, attempt: number, language: Language | 'unknown', bytes: Buffer, abort: AbortController, report = new Report()) {
     const { guard, family, participant } = this.#room
     const valid = () => this.live && !!family?.socket?.connected && !!participant.socket?.connected &&
       guard.room.input && guard.room.generation === generation && !abort.signal.aborted
     if (!this.recognition || !valid() || this.#job || this.#recording || attempt <= this.#lastAttempt) {
       bytes.fill(0)
-      return null
+      return report.fail('voice', this.#job || this.#recording ? 'busy' : 'stale')
     }
     this.#lastAttempt = attempt
     this.#recording = abort
     try {
-      const result = await this.#gateway.recognize(guard.room.roomId, bytes, language, abort.signal)
+      const result = await this.#gateway.recognize(guard.room.roomId, bytes, language, abort.signal, report)
       return valid() && this.#recording === abort ? result : null
     } finally {
       if (this.#recording === abort) this.#recording = null

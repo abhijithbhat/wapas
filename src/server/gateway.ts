@@ -1,3 +1,4 @@
+import { diagnostic, ProviderError, Report, type Stage } from './diagnostics.ts'
 import type { Review } from '../room.ts'
 import { convert, requestBody } from './bulbul.ts'
 import { personalText } from '../personal.ts'
@@ -61,14 +62,14 @@ export class Gateway {
 
   get diagnostics() { return { ...this.#ideas } }
 
-  async translate(roomId: string, request: Translation, cancelled: AbortSignal) {
+  async translate(roomId: string, request: Translation, cancelled: AbortSignal, report = new Report()) {
     const body = translationBody(request)
-    if (!body) return null
+    if (!body) return report.fail('translate', 'validation')
     const bytes = Buffer.byteLength(request.input)
     const reserve = Math.ceil(bytes * creditsPerThousand / 1000)
     // Leave room for a separate Speak. Never retry via another language.
-    if (this.#attempts + 1 >= this.#limit || this.#reserved + reserve >= this.#limit) return null
-    return this.#run(roomId, cancelled, bytes, reserve, (key, signal) =>
+    if (this.#attempts + 1 >= this.#limit || this.#reserved + reserve >= this.#limit) return report.fail('translate', 'limit')
+    return this.#run('translate', report, roomId, cancelled, bytes, reserve, (key, signal) =>
       translate(this.#send, key, request, body, signal), false, 6000)
   }
 
@@ -79,18 +80,20 @@ export class Gateway {
       if (!cancelled.aborted) this.#ideas.unavailable++
       return { status: 'unavailable' } as const
     }
-    const neutral = () => {
+    const neutral = (local = false) => {
+      if (local) diagnostic('suggestions', 'unsafe')
+      else diagnostic('prism', 'uncertain')
       this.#ideas.neutral++
       return { status: 'neutral' } as const
     }
     if (!this.live(roomId) || cancelled.aborted || this.#pending) return unavailable()
     const hint = inspectQuestion(question)
-    if (!hint) return neutral()
+    if (!hint) return neutral(true)
     // Don't spend the last available Speak on a suggestion or exhaust the
     // lease between validating a batch and showing it to the participant.
     if (this.#attempts + 2 >= this.#limit || this.#reserved + 2 >= this.#limit) return unavailable()
     const bytes = Buffer.byteLength(question)
-    const form = await this.#run(roomId, cancelled, bytes, 1, (key, signal) => {
+    const form = await this.#run('prism', new Report(), roomId, cancelled, bytes, 1, (key, signal) => {
       this.#ideas.prism++
       return classify(this.#send, key, question, signal, this.#limits)
     }, false, 2500)
@@ -99,8 +102,8 @@ export class Gateway {
       return neutral()
     }
     const plan = planFor(question, language, form)
-    if (!plan) return neutral()
-    const options = await this.#run(roomId, cancelled, bytes, 1, (key, signal) => {
+    if (!plan) return neutral(true)
+    const options = await this.#run('drafts', new Report(), roomId, cancelled, bytes, 1, (key, signal) => {
       this.#ideas.drafts++
       return draftOptions(this.#send, key, question, language, form, plan, signal)
     }, false, 5000)
@@ -138,44 +141,47 @@ export class Gateway {
     this.#pending?.abort()
   }
 
-  async recognize(roomId: string, wav: Buffer, language: Language | 'unknown', cancelled: AbortSignal) {
+  async recognize(roomId: string, wav: Buffer, language: Language | 'unknown', cancelled: AbortSignal, report = new Report()) {
     const file = questionFile(wav, language)
-    if (!file) return null
+    if (!file) return report.fail('saaras', 'validation')
     // At most 15 seconds. Reserve a full credit per attempt, including cancellations.
-    return this.#run(roomId, cancelled, file.size, 1, (key, signal) =>
-      transcribe(this.#send, key, file, language, signal))
+    return this.#run('saaras', report, roomId, cancelled, file.size, 1, (key, signal) =>
+      transcribe(this.#send, key, file, language, signal), false, this.#guestUntil ? 20_000 : timeout)
   }
 
   async speak(review: Review | Pick<Review, 'roomId' | 'text' | 'voice' | 'language'>, cancelled: AbortSignal,
-    reference?: Reference, listening = false): Promise<ArrayBuffer | null> {
+    reference?: Reference, listening = false, report = new Report()): Promise<ArrayBuffer | null> {
     const body = reference ? null : requestBody(review, listening && !!this.#guestUntil)
-    if (reference ? review.voice !== 'personal' || !personalText(review.language, review.text) : !body) return null
+    if (reference ? review.voice !== 'personal' || !personalText(review.language, review.text) : !body) return report.fail('bulbul', 'validation')
     // Count UTF-8 bytes as characters and round each attempt up to a whole credit.
     const bytes = Buffer.byteLength(review.text)
     const reserve = Math.ceil(bytes * creditsPerThousand / 1000)
-    return this.#run(review.roomId, cancelled, bytes, reserve, (key, signal) => reference
+    return this.#run('bulbul', report, review.roomId, cancelled, bytes, reserve, (key, signal) => reference
       ? clone(this.#send, key, review, reference, signal)
       : convert(this.#send, key, body!, signal), !!reference)
   }
 
-  async #run<T>(roomId: string, cancelled: AbortSignal, bytes: number, reserve: number,
+  async #run<T>(stage: Stage, report: Report, roomId: string, cancelled: AbortSignal, bytes: number, reserve: number,
     run: (key: string, signal: AbortSignal) => Promise<T>, reference = false, deadline = timeout): Promise<T | null> {
     const grant = this.#grant
-    if (!grant || !this.live(roomId) || this.depleted || this.#pending || cancelled.aborted ||
-        !(reserve > 0 && this.#reserved + reserve <= this.#limit)) return null
+    if (!grant || !this.live(roomId)) return report.fail(stage, 'consent')
+    if (cancelled.aborted) return report.fail(stage, 'cancelled')
+    if (this.#pending) return report.fail(stage, 'busy')
+    if (this.depleted || !(reserve > 0 && this.#reserved + reserve <= this.#limit)) return report.fail(stage, 'limit')
     if (reference) {
       const now = this.#now()
       this.#cloneStarts = this.#cloneStarts.filter(at => now - at < 2000)
       if (this.#cloneStarts.length >= 2) return null
       this.#cloneStarts.push(now)
     }
-    if (this.#reserve && !this.#reserve(reserve)) return null
+    if (this.#reserve && !this.#reserve(reserve)) return report.fail(stage, 'rate')
     this.#attempts++
     this.#reserved += reserve
     this.#bytes += bytes
     const pending = new AbortController()
     this.#pending = pending
-    const signal = AbortSignal.any([pending.signal, cancelled, AbortSignal.timeout(deadline)])
+    const timer = AbortSignal.timeout(deadline)
+    const signal = AbortSignal.any([pending.signal, cancelled, timer])
     let abort: () => void
     const stop = new Promise<never>((_, reject) => {
       abort = () => reject(new Error('Request stopped'))
@@ -185,12 +191,16 @@ export class Gateway {
       signal.throwIfAborted()
       const result = await Promise.race([run(grant.key, signal), stop])
       signal.throwIfAborted()
-      return this.#grant === grant && this.live(roomId) ? result : null
-    } catch {
+      if (this.#grant !== grant || !this.live(roomId)) return report.fail(stage, 'stale')
+      if (result === null) return report.fail(stage, stage === 'drafts' ? 'unsafe' : 'response', 200)
+      return result
+    } catch (error) {
       // Never propagate provider errors or retry automatically. Private operator
       // grants require a new check. Guest retries keep the original reservations.
-      if (this.#grant === grant && !cancelled.aborted && !this.#guestUntil) this.disable()
-      return null
+      if (cancelled.aborted || pending.signal.aborted) return report.fail(stage, 'cancelled')
+      const failure = error instanceof ProviderError ? error : null
+      if (this.#grant === grant && !this.#guestUntil && failure?.issue !== 'language') this.disable()
+      return report.fail(stage, timer.aborted ? 'timeout' : failure?.issue ?? 'unavailable', failure?.status)
     } finally {
       signal.removeEventListener('abort', abort!)
       this.#pending = null

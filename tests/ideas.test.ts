@@ -69,6 +69,9 @@ test('adapters send one typed question and one bounded structured request withou
     } },
   })
   expect(second.messages[0].content).not.toContain(tea)
+  const schema = second.response_format.json_schema.schema.properties.options
+  const allowed = planFor(tea, 'en-IN', 'alternatives')!.groups.slice(0, 2).flat()
+  expect(schema).toEqual({ type: 'array', minItems: 2, maxItems: 2, items: { type: 'string', enum: allowed } })
   expect(gateway.diagnostics).toEqual({ prism: 1, drafts: 1, accepted: 1, neutral: 0, unavailable: 0 })
   expect(gateway.status.reserved).toBe(2)
 })

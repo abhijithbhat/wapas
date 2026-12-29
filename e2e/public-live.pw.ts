@@ -20,7 +20,7 @@ const reply = 'मैं इंतज़ार करूँगा।'
 const en = translationCopy['en-IN']
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-async function setup(browser: Browser, primary: Page, run: (family: Page, calls: string[], pair: () => Promise<[Page, Page]>) => Promise<void>, fault?: 'translate' | 'transcribe' | 'speak' | Promise<Response>) {
+async function setup(browser: Browser, primary: Page, run: (family: Page, calls: string[], pair: () => Promise<[Page, Page]>) => Promise<void>, fault?: 'translate' | 'transcribe' | 'detect' | 'speak' | Promise<Response>) {
   const app = express()
   const http = createServer(app)
   const origin = 'https://example.onrender.com'
@@ -31,6 +31,7 @@ async function setup(browser: Browser, primary: Page, run: (family: Page, calls:
     if (init?.body instanceof FormData) {
       const code = init.body.get('language_code')
       calls.push('stt/' + code)
+      if (fault === 'detect' && code === 'unknown') return Response.json({ transcript: 'private', language_code: 'unknown' })
       if (fault === 'transcribe') return new Response('', { status: 503 })
       return Response.json({ transcript: code === 'kn-IN' ? kn : hi, language_code: code === 'kn-IN' ? 'kn-IN' : 'hi-IN' })
     }
@@ -45,7 +46,7 @@ async function setup(browser: Browser, primary: Page, run: (family: Page, calls:
     }
     if (String(url).endsWith('/translate')) {
       const { input, source_language_code: source, target_language_code: target } = body
-      calls.push(source + '/' + target + '/' + input)
+      calls.push(source + '/' + target + '/' + input + (body.speaker_gender ? '/' + body.speaker_gender : ''))
       if (fault === 'translate') return new Response('', { status: 503 })
       return Response.json({ source_language_code: source, translated_text: target === 'hi-IN' ?
         reply : target === 'kn-IN' ? 'ನಾನು ನಾಳೆ ಬರುತ್ತೇನೆ.' : input === hi ? te : 'కొత్త కుండ ఎక్కడ ఉంది?' })
@@ -384,4 +385,74 @@ test('the separate owner form cannot confer access on an unauthenticated guest',
       expect(calls).toEqual([])
     } finally { await separate.close() }
   })
+})
+
+test('an unsupported detection can be retried on the received recording in Kannada without a resend', async ({ page, browser }) => {
+  await setup(browser, page, async (family, calls) => {
+    await record(family)
+    await share(family)
+    const card = page.locator('.voice-note')
+    await card.locator('summary').click()
+    await card.getByRole('checkbox').check()
+    await button(page, 'Transcribe').click()
+    await expect(card.getByRole('alert')).toContainText('Choose the spoken language')
+    await expect(card.getByText('private', { exact: true })).toHaveCount(0)
+    await button(page, 'Play original').click()
+    await expect(button(page, 'Replay')).toBeVisible()
+    await card.getByLabel('Spoken language', { exact: true }).selectOption('kn-IN')
+    expect(calls).toEqual(['stt/unknown'])
+    await button(page, 'Retry').click()
+    await expect(card.getByText(kn, { exact: true })).toBeVisible()
+    await card.getByLabel('Read in my language', { exact: true }).selectOption('hi-IN')
+    await button(page, 'Read in my language').click()
+    await expect(card.getByText(reply, { exact: true })).toBeVisible()
+    expect(calls).toEqual(['stt/unknown', 'stt/kn-IN', 'kn-IN/hi-IN/' + kn])
+  }, 'detect')
+})
+
+test('each speaker can choose wording only for their own outgoing translation, then edit before approval', async ({ page, browser }) => {
+  await setup(browser, page, async (family, calls) => {
+    await button(family, 'New question').click()
+    await family.locator('#question').fill(hi)
+    await family.locator('.voice-tools summary').click()
+    await family.getByLabel(en.written, { exact: true }).selectOption('te-IN')
+    const choice = family.getByLabel('My wording')
+    await expect(choice).toHaveValue('')
+    await choice.selectOption('Female')
+    expect(calls).toEqual([])
+    await button(family, 'Translate').click()
+    await expect(family.getByLabel(en.preview)).toHaveValue(te)
+    await expect(family.locator('#question')).toHaveValue(hi)
+    await button(family, en.approve).click()
+    await button(family, 'Send question').click()
+    await expect(page.locator('.source h2')).toHaveText(te)
+    await page.locator('#draft').fill(kn)
+    await select(page, 'spoken', 'हिन्दी')
+    await expect(page.getByLabel('My wording')).toHaveValue('')
+    await page.getByLabel('My wording').selectOption('Male')
+    expect(calls).toEqual(['hi-IN/te-IN/' + hi + '/Female'])
+    await button(page, 'Translate').click()
+    await expect(page.getByLabel(en.preview)).toHaveValue(reply)
+    await page.getByLabel(en.preview).fill(reply + ' ठीक है।')
+    await expect(button(page, 'Speak')).toBeDisabled()
+    await expect(family.locator('.message')).toHaveCount(0)
+    expect(calls[1]).toBe('kn-IN/hi-IN/' + kn + '/Male')
+  })
+})
+
+test('family can retry private recognition on the same clip and edit it without sharing', async ({ page, browser }) => {
+  await setup(browser, page, async (family, calls) => {
+    await record(family)
+    await button(family, 'Transcribe').click()
+    await expect(family.locator('.mic [role=alert]')).toContainText('Choose the spoken language')
+    await family.getByLabel('Detect language automatically').uncheck()
+    await family.locator('.mic select').selectOption('kn-IN')
+    await expect(button(family, 'Listen to clip')).toBeEnabled()
+    expect(calls).toEqual(['stt/unknown'])
+    await button(family, 'Retry · Transcribe').click()
+    await expect(family.locator('#question')).toHaveValue(kn)
+    await family.locator('#question').fill(kn + ' ಸರಿ.')
+    await expect(page.getByText(kn, { exact: false })).toHaveCount(0)
+    expect(calls).toEqual(['stt/unknown', 'stt/kn-IN'])
+  }, 'detect')
 })

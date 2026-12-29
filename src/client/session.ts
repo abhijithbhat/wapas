@@ -6,7 +6,7 @@ import type { IdeaResult } from '../ideas.ts'
 import { personalLine, personalText } from '../personal.ts'
 import { at, draftId, sameBinding, targetOf, type QuestionRef, type Review, type Ticket } from '../room.ts'
 import { binding, initialTurn, releasesHold, translationFor, turn, type Action, type Turn } from '../turn.ts'
-import { practiceTranslation, type Purpose } from '../translation.ts'
+import { practiceTranslation, type Purpose, type SpeakerGender } from '../translation.ts'
 import type { Playback } from './playback.ts'
 
 type Connection = Socket<ServerEvents, ClientEvents>
@@ -182,7 +182,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     return text
   }
 
-  async function translate(purpose: Purpose, reading?: Language) {
+  async function translate(purpose: Purpose, reading?: Language, gender?: SpeakerGender) {
     const peer = socket.current
     if (!local || !peer?.connected || !online || !local.view.paired || local.view.role !== 'participant' ||
         pending.current || speaking.current || (translating.current && !reading) || local.view.playing) return
@@ -211,7 +211,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     if (purpose === 'reading') {
       if (target.kind === 'message') return
       request = { ...job, ...target, purpose }
-    } else request = { ...job, ...target, purpose, source: words.source, input: words.input }
+    } else request = { ...job, ...target, purpose, source: words.source, input: words.input, ...(gender && { gender }) }
     translating.current = job
     const text = await peer.timeout(7000).volatile.emitWithAck('translate', request).catch(() => null)
     if (translating.current !== job) return

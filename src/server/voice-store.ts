@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sampleRate, type Language } from '../languages.ts'
 import type { Role, VoiceNote } from '../protocol.ts'
 import { questionRate } from '../question-audio.ts'
+import { Report } from './diagnostics.ts'
 import type { Gateway } from './gateway.ts'
 
 type Words = { transcript: string; language: Language }
@@ -10,6 +11,7 @@ type Entry = {
   from: Role
   language: Language | 'unknown'
   wav: Buffer
+  recognizedAs?: Entry['language']
   original?: Words
   readings: Map<Language, string>
   listening?: { key: string; bytes: Buffer }
@@ -64,6 +66,7 @@ export class VoiceStore {
 
   #forget(entry: Entry) {
     delete entry.original
+    delete entry.recognizedAs
     entry.readings.clear()
     if (entry.listening) {
       this.#listening -= entry.listening.bytes.length
@@ -96,21 +99,30 @@ export class VoiceStore {
   }
 
   async process(meter: Gateway, roomId: string, role: Role, id: string,
-    target: Language | undefined, speaker: string | undefined, signal: AbortSignal) {
+    target: Language | undefined, speaker: string | undefined, signal: AbortSignal,
+    report = new Report(), source?: Entry['language']) {
     const e = this.get(id)
-    if (!e || !e.note.process || e.note.speaker || e.from === role) return null
-    if (!e.original) {
-      const result = await meter.recognize(roomId, Buffer.from(e.wav), e.language, signal)
+    if (!e || !e.note.process || e.note.speaker || e.from === role) return report.fail('voice', 'consent')
+    // Only a deliberate language change may spend another attempt on this clip.
+    // Never pass the stored recording to an adapter that wipes its input.
+    const hint = source ?? e.recognizedAs ?? e.language
+    if (!e.original || e.recognizedAs !== hint) {
+      const result = await meter.recognize(roomId, Buffer.from(e.wav), hint, signal, report)
       if (!result || signal.aborted) return null
-      if (typeof result !== 'string') e.original = result
-      else if (e.language !== 'unknown') e.original = { transcript: result, language: e.language }
-      else return null
+      let words: Words
+      if (typeof result === 'string') {
+        if (hint === 'unknown') return report.fail('saaras', 'language')
+        words = { transcript: result, language: hint }
+      } else words = result
+      this.#forget(e)
+      e.recognizedAs = hint
+      e.original = words
     }
     const { transcript, language } = e.original
     if (!target) return e.original
     let text = language === target ? transcript : e.readings.get(target)
     if (!text) {
-      const result = await meter.translate(roomId, { source: language, input: transcript, target }, signal)
+      const result = await meter.translate(roomId, { source: language, input: transcript, target }, signal, report)
       if (!result || signal.aborted) return null
       e.readings.set(target, result)
       text = result
@@ -118,7 +130,7 @@ export class VoiceStore {
     if (!speaker) return { transcript, language, target, text }
     const key = target + '/' + speaker
     if (e.listening?.key === key) return e.listening.bytes
-    const pcm = await meter.speak({ roomId, text, language: target, voice: speaker }, signal, undefined, true)
+    const pcm = await meter.speak({ roomId, text, language: target, voice: speaker }, signal, undefined, true, report)
     if (!pcm || signal.aborted) return null
     const bytes = speechWave(pcm)
     if (e.listening) {

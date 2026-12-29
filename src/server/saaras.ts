@@ -1,3 +1,4 @@
+import { ProviderError } from './diagnostics.ts'
 import { languages, type Language } from '../languages.ts'
 import { audibleQuestion, maxQuestionBytes, questionRate, questionSeconds } from '../question-audio.ts'
 import { maxText } from '../room.ts'
@@ -29,11 +30,13 @@ export async function transcribe(send: typeof fetch, key: string, file: Blob, la
     method: 'POST', redirect: 'error', headers: { 'api-subscription-key': key }, body, signal,
   })
   const { transcript, language_code } = await readAudioResponse(response, signal, 32_768)
-  if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > maxText ||
-      /\p{Surrogate}/u.test(transcript) || transcript.includes('\0')) throw new Error('Transcription unavailable')
+  if (typeof transcript === 'string' && !transcript.trim()) throw new ProviderError('empty', 200)
+  if (typeof transcript !== 'string' || transcript.length > maxText ||
+      /\p{Surrogate}/u.test(transcript) || transcript.includes('\0')) throw new ProviderError('response', 200)
   if (language === 'unknown') {
     const detected = languages.find(l => l.code === language_code)
-    return detected ? { transcript, language: detected.code } : null
+    if (!detected) throw new ProviderError('language', 200)
+    return { transcript, language: detected.code }
   }
   return transcript
 }

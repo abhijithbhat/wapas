@@ -3,9 +3,10 @@ import { htmlLang, languageInfo, languages, type Language } from '../languages.t
 import type { TranslationPermission } from '../protocol.ts'
 import { maxText } from '../room.ts'
 import { checks, needsTranslation, readingQuestion, translationFor, verified, type Action, type Turn } from '../turn.ts'
-import type { Profile, Purpose } from '../translation.ts'
+import type { Profile, Purpose, SpeakerGender } from '../translation.ts'
 import { LanguageChoice } from './controls.tsx'
 import { copy } from './copy.ts'
+import { Wording } from './voice-feedback.tsx'
 import { preferred, rememberPreference } from './voice.tsx'
 import { questionCopy } from './question-copy.ts'
 import { liveCopy } from './live-copy.ts'
@@ -18,7 +19,7 @@ type Controls = Local & {
   translation: TranslationPermission | undefined
   guest: boolean
   hosted: boolean
-  translate: (purpose: Purpose, reading?: Language) => void
+  translate: (purpose: Purpose, reading?: Language, gender?: SpeakerGender) => void
   composing: (value: boolean) => void
 }
 
@@ -138,6 +139,7 @@ export function TranslationPanel(props: Controls) {
   const saved = preferred('read', source)
   const toggle = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const [gender, setGender] = useState<SpeakerGender>()
   const pending = preview?.origin === 'loading'
   const status = preview?.origin ?? (enabled ? 'manual' : 'unavailable')
   return <div className={'translation stack ' + purpose}>
@@ -171,9 +173,10 @@ export function TranslationPanel(props: Controls) {
           : !enabled && status === 'manual' && !preview?.text ? t.unavailable : t[status]}</small>
       </div>
       {enabled && !preview?.text && !pending && <>
-        {live && <small>{t.share}</small>}
+        {live && (reading ? <small>{t.share}</small> :
+          <Wording locale={state.locale} disabled={disabled} value={gender} change={setGender}/>)}
         <button disabled={disabled || state.reading?.origin === 'loading' || state.preview?.origin === 'loading'}
-          className="secondary" onClick={() => translate(purpose)}>{live ? props.hosted && status === 'unavailable' ? questionCopy[state.locale].retry : t.translate : t.example}</button>
+          className="secondary" onClick={() => translate(purpose, undefined, reading ? undefined : gender)}>{live ? props.hosted && status === 'unavailable' ? questionCopy[state.locale].retry : t.translate : t.example}</button>
       </>}
       <textarea lang={htmlLang(language)} aria-label={reading ? t.note : t.preview}
         maxLength={maxText} placeholder={t.manual} value={preview?.text ?? ''} readOnly={disabled}

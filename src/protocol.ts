@@ -1,5 +1,6 @@
 import type { HoldChange, Input, Question, QuestionRef, Review, Room, Target, Ticket } from './room.ts'
 import type { Language } from './languages.ts'
+import type { SpeakerGender } from './translation.ts'
 import type { IdeaResult } from './ideas.ts'
 
 export type Role = 'participant' | 'family'
@@ -86,7 +87,7 @@ export type TranslationRequest = Pick<Room, 'roomId' | 'generation'> & {
 } & (
   | { purpose: 'interpretation'; checkId: string }
   | (Exclude<Target, { kind: 'message' }> & { purpose: 'reading' })
-  | (Target & { purpose: 'spoken'; source: Language; input: string })
+  | (Target & { purpose: 'spoken'; source: Language; input: string; gender?: SpeakerGender })
 )
 export type IdeaRequest = QuestionRef & Pick<Room, 'roomId' | 'generation'> & {
   grant: string; attempt: number; language: Language

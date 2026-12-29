@@ -1,5 +1,13 @@
 # Wapas · Render deployment
 
+## Stage 11B · Update the existing public service
+
+1. Open [Render Dashboard](https://dashboard.render.com/) → **wapas** → **Deploys**. Note the last healthy deploy SHA. Before updating GitHub, confirm **Settings → Build & Deploy → Auto-Deploy → Edit → Off → Save Changes**. Allow active rooms to finish. Deploying or rolling back loses rooms and resets in-memory usage counters. Check remaining credits privately and leave billing and top-ups off.
+2. Keep the existing Free Node service, one instance, repository `abhijithbhat/wapas`, branch `main`, blank root and pre-deploy command, build `npm ci --include=dev && npm run build`, start `npm start` and health path `/healthz`. In **Environment**, verify `NODE_VERSION=24.22.3`, `NODE_ENV=production`, `HOST=0.0.0.0`, `WAPAS_HOSTED_LIVE=https://wapas-cu1d.onrender.com` and `WAPAS_PUBLIC_LIVE=true`. Leave the existing secret settings, room limits, credit caps and Render-managed port unchanged. No new variables or migrations.
+3. After reviewing and making the complete revision available on main, choose **Deploys → Manual Deploy → Deploy a specific commit**. Select its SHA and click **Deploy Commit** ([Render instructions](https://render.com/docs/deploys)). Include both new files `src/server/diagnostics.ts` and `src/client/voice-feedback.tsx`. Wait for **Live** on that SHA. Check [health](https://wapas-cu1d.onrender.com/healthz) for HTTP 200 and `{"ok":true}`.
+4. In two new browser sessions open [Wapas](https://wapas-cu1d.onrender.com/), pair, and check original playback both ways. Use the [Stage 11B check](TESTING.md#stage-11b) for processing only with a fresh operator allowance. The Stage 11B verification budget is exhausted. For failures, open **Logs** and filter for `Wapas service`. Keep just the stage, issue and numeric upstream status if present. Never share request headers, room links, traces or audio.
+5. To revert, choose **Deploys → Rollback** beside the recorded healthy release → **Rollback to this deploy**. If it is ineligible, manually deploy its SHA. Recheck the environment, health, caps and fresh-room playback ([Render rollback guide](https://render.com/docs/rollbacks)).
+
 ## Public Live on Render
 
 **Stage 11A.1 · Operator instructions.** The owner reports Stage 11A is on [the existing service](https://wapas-cu1d.onrender.com/). This revision is local. No deployment or environment change has been performed here. One Render Free Node instance handles HTTPS, WebSockets and authenticated WAV transfers. There is no new service or storage account.

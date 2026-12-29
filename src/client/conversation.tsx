@@ -7,7 +7,7 @@ import { detectReplyLanguage } from '../detect.ts'
 import { clarification } from '../ideas.ts'
 import { htmlLang, languageInfo, speakable, stockVoice, type Language } from '../languages.ts'
 import { checkable, originalFor, type Original, type IdeaPermission, type PersonalView, type Reply, type TranslationPermission, type Understanding, type VoiceMode } from '../protocol.ts'
-import { practiceQuestions, type Purpose } from '../translation.ts'
+import { practiceQuestions, type Purpose, type SpeakerGender } from '../translation.ts'
 import { personalText } from '../personal.ts'
 import { copy, practiceOptions, type Words } from './copy.ts'
 import { LanguageChoice, Arrow } from './controls.tsx'
@@ -41,7 +41,7 @@ type Props = {
   translation: TranslationPermission | undefined
   hosted: boolean
   guest: boolean
-  translate: (purpose: Purpose, reading?: Language) => void
+  translate: (purpose: Purpose, reading?: Language, gender?: SpeakerGender) => void
   allowTranslation: (allowed: boolean) => void
   live: boolean
   speak: (preview?: boolean) => void

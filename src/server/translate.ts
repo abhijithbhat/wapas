@@ -2,11 +2,13 @@ import { candidate, direct, type Translation } from '../translation.ts'
 import { maxText } from '../room.ts'
 import { readJsonResponse } from './response.ts'
 
-export function translationBody({ input, source, target }: Translation) {
+export function translationBody({ input, source, target, gender }: Translation) {
+  if (gender !== undefined && gender !== 'Male' && gender !== 'Female') return null
   if (!direct(source, target) || !input.trim() || input.length > maxText || /[\p{Surrogate}\p{Bidi_Control}]/u.test(input)) return null
   return JSON.stringify({
     input, model: 'sarvam-translate:v1', source_language_code: source, target_language_code: target,
     mode: 'formal', numerals_format: 'international',
+    ...(gender && { speaker_gender: gender }),
   })
 }
 

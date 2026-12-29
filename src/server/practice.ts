@@ -13,6 +13,7 @@ import { RoomGuard, roomLifetime } from './guard.ts'
 import { sameOrigin, type Site } from './hosting.ts'
 import type { Gateway } from './gateway.ts'
 import type { HostedLive } from './hosted-live.ts'
+import { Report } from './diagnostics.ts'
 import { voiceApi } from './voice-api.ts'
 import type { GuestRoom, PublicLive } from './public-live.ts'
 import { Speech } from './speech.ts'
@@ -36,7 +37,7 @@ const permission = z.strictObject({ grant: z.uuid(), allowed: z.boolean() })
 const ideaAttempt = z.strictObject({ grant: z.uuid(), attempt: z.int().positive() })
 const ideaRequest = ideaAttempt.extend({ ...stamp, ...question, language })
 const translation = ideaAttempt.extend({ ...stamp, target: language })
-const outgoing = translation.extend({ purpose: z.literal('spoken'), source: language, input: text })
+const outgoing = translation.extend({ purpose: z.literal('spoken'), source: language, input: text, gender: z.enum(['Male', 'Female']).optional() })
 const independent = { kind: z.literal('message'), messageId: z.string().regex(messageIdPattern) }
 const clarification = { ...independent, kind: z.literal('clarification'), originalId: z.uuid(), checkId: z.uuid().optional() }
 const translationRequest = z.union([
@@ -271,20 +272,24 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
   app.post('/api/transcribe', (req, res) => {
     res.set('Cache-Control', 'no-store')
     sweep()
+    const report = new Report()
     const c = [...rooms].find(r => r.speech?.recognition &&
       req.headers.authorization === 'Bearer ' + r.speech.recognition)
     const speech = c?.speech
     const generation = Number(req.get('X-Generation'))
     const attempt = Number(req.get('X-Attempt'))
     const code = language.or(z.literal('unknown')).safeParse(req.get('X-Language'))
-    if (!sameOrigin(req, site) || !c || !speech?.live || !c.guard.room.input ||
-        c.guard.room.roomId !== req.get('X-Room') || c.guard.room.generation !== generation ||
-        !Number.isSafeInteger(attempt) || attempt < 1 || !code.success || !req.is('audio/wav')) {
-      return void res.sendStatus(403)
+    if (!sameOrigin(req, site) || !c || !speech?.live) return report.reject(res, 403, 'consent')
+    if (!c.guard.room.input || c.guard.room.roomId !== req.get('X-Room') ||
+        c.guard.room.generation !== generation) return report.reject(res, 403, 'stale')
+    if (!code.success) return report.reject(res, 403, 'language')
+    if (!Number.isSafeInteger(attempt) || attempt < 1 || !req.is('audio/wav')) {
+      return report.reject(res, 403, 'validation')
     }
     const guest = c.guest
     if (guest) {
-      if (guest.uploading.family || !guest.transfer.family() || !guest.allow.family()) return void res.sendStatus(429)
+      if (guest.uploading.family) return report.reject(res, 429, 'busy')
+      if (!guest.transfer.family() || !guest.allow.family()) return report.reject(res, 429, 'rate')
       guest.uploading.family = true
     }
     const abort = new AbortController()
@@ -296,12 +301,12 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       sweep()
       if (err || !Buffer.isBuffer(bytes) || c.speech !== speech || abort.signal.aborted) {
         if (Buffer.isBuffer(bytes)) bytes.fill(0)
-        return void res.sendStatus(400)
+        return report.reject(res, 400, err ? 'validation' : 'stale')
       }
-      const transcript = await speech.recognize(generation, attempt, code.data, bytes, abort)
+      const transcript = await speech.recognize(generation, attempt, code.data, bytes, abort, report)
       if (!res.destroyed) {
         if (transcript) res.json(typeof transcript === 'string' ? { transcript } : transcript)
-        else res.sendStatus(503)
+        else report.reject(res, 503)
       }
       if (c.speech === speech) update(c)
     })
@@ -506,7 +511,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       if (event.purpose === 'reading' && q && q.note && !q.note.speaker) return ack(null)
       const words = event.purpose !== 'spoken'
         ? source && lease.permission.allowed && { input: source.text, source: source.language }
-        : { input: event.input, source: event.source }
+        : { input: event.input, source: event.source, ...(event.gender && { gender: event.gender }) }
       if (!words || words.source === event.target || (c.guest && !c.guest.allow.participant())) return ack(null)
       const job = new AbortController()
       lease.job = job

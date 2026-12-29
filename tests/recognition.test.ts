@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { Report } from '../src/server/diagnostics.ts'
 import { Gateway } from '../src/server/gateway.ts'
 import { maxQuestionBytes, maxQuestionFrames, questionWave } from '../src/question-audio.ts'
 import { deferred, ownerFixture } from './wav.ts'
@@ -90,5 +91,54 @@ test('empty, malformed, oversized or failed recognition closes Live without retu
     expect(bytes.every(n => n === 0)).toBe(true)
     expect(gateway.live('room')).toBe(false)
     expect(gateway.status.attempts).toBe(1)
+  }
+})
+
+test('guest failures log only service, issue and numeric provider status, never private details or automatic retries', async () => {
+  const send = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ transcript: 'private', language_code: 'unknown' }))
+    .mockResolvedValueOnce(Response.json({ transcript: '  ' }))
+    .mockResolvedValueOnce(new Response('private malformed JSON'))
+    .mockResolvedValueOnce(new Response('private provider error', { status: 422 }))
+    .mockResolvedValueOnce(new Response('private rate error', { status: 429 }))
+    .mockRejectedValueOnce(new Error('private network exception'))
+    .mockReturnValueOnce(deferred<Response>().promise)
+    .mockResolvedValueOnce(Response.json({ transcript: 'Success' }))
+  const gateway = new Gateway(() => 'private-key', send, Date.now, undefined,
+    { limit: 120, guestUntil: Date.now() + 30_000, reserve: () => true })
+  vi.stubEnv('NODE_ENV', 'production')
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const check = async (issue: string, status?: number, bytes = clip()) => {
+      const report = new Report()
+      expect(await gateway.recognize('private-room', bytes, 'unknown', signal, report)).toBeNull()
+      expect(report.issue).toBe(issue)
+      expect(log.mock.calls).toEqual([['Wapas service', { stage: 'saaras', issue, ...(status && { status }) }]])
+      log.mockClear()
+    }
+    await check('consent')
+    expect(gateway.enableGuest('private-room')).toBe(true)
+    await check('validation', undefined, Buffer.alloc(3))
+    expect(send).not.toHaveBeenCalled()
+    await check('language', 200)
+    await check('empty', 200)
+    await check('response', 200)
+    await check('http', 422)
+    await check('rate', 429)
+    await check('unavailable')
+    const clock = new AbortController()
+    const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(clock.signal)
+    const timed = check('timeout')
+    expect(timer).toHaveBeenCalledWith(20_000)
+    clock.abort()
+    await timed
+    expect(gateway.live('private-room')).toBe(true)
+    expect(await gateway.recognize('private-room', clip(), 'kn-IN', signal)).toBe('Success')
+    expect(log).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(8)
+    expect(gateway.status.reserved).toBe(8)
+  } finally {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
   }
 })

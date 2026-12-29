@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { voiceProblem, Wording } from './voice-feedback.tsx'
+import type { SpeakerGender } from '../translation.ts'
 import type { Guest, Role, VoiceNote } from '../protocol.ts'
 import { at, maxText, type Room } from '../room.ts'
 import { htmlLang, languageInfo, languages, speakable, type Language } from '../languages.ts'
@@ -20,7 +22,7 @@ export function channel(guest: Guest, role: Role, room: Room, live: boolean, con
         ...(clip ? { 'Content-Type': 'audio/wav', 'X-Voice': body } : { 'Content-Type': 'application/json' }) },
       body: clip ?? body, signal: AbortSignal.any([signal, AbortSignal.timeout(32_000)]),
     })
-    if (!response.ok) throw new Error()
+    if (!response.ok) throw new Error(response.headers.get('X-Wapas-Issue') ?? '')
     return response
   }
   return { guest, live, role, room, connected, post }
@@ -124,40 +126,50 @@ function Assistance({ note, locale }: { note: VoiceNote; locale: Language }) {
   const [result, setResult] = useState<Reading | null>(null)
   const [sound, setSound] = useState<Blob | null>(null)
   const [busy, setBusy] = useState('')
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState('')
+  const [source, setSource] = useState<Language | 'unknown'>()
+  const [retry, setRetry] = useState(false)
   const job = useRef<AbortController | null>(null)
   useLayoutEffect(() => () => job.current?.abort(), [])
   async function process(target?: Language, voice?: string) {
     if (!consent || job.current || !link.live) return
     const request = new AbortController()
     job.current = request
-    const base = { op: 'process', id: note.id, consent: true }
+    const base = { op: 'process', id: note.id, consent: true, source }
+    let transcribing = !result
+    let step = mic.transcribe
     async function words(language?: Language) {
       const res = await link.post({ ...base, target: language }, request.signal)
       const data: Reading = await res.json()
       request.signal.throwIfAborted()
       setResult(data)
     }
-    setFailed(false)
+    setFailed('')
     setSound(null)
     try {
       if (!result) {
         setBusy(mic.pending)
         await words()
+        transcribing = false
       }
       if (target) {
+        step = t.read
         setBusy(tr.loading)
         await words(target)
       }
       if (voice) {
+        step = t.listen
         setBusy(t.generating)
         const res = await link.post({ ...base, target, speaker: voice }, request.signal)
         const blob = await res.blob()
         request.signal.throwIfAborted()
         setSound(blob)
       }
-    } catch {
-      if (!request.signal.aborted) setFailed(true)
+    } catch (error) {
+      if (!request.signal.aborted) {
+        if (transcribing) setRetry(true)
+        setFailed(step + ' · ' + voiceProblem(error, locale))
+      }
     } finally {
       if (job.current === request) {
         setBusy('')
@@ -166,7 +178,8 @@ function Assistance({ note, locale }: { note: VoiceNote; locale: Language }) {
     }
   }
   if (!note.process) return <small>{originalOnly[locale]}</small>
-  if (!link.live || link.room.input) return <small>Sarvam · {copy[locale].unavailable}</small>
+  if (!link.live) return <small>Sarvam · {link.guest.status === 'limit' ? t.limit : t.consent}</small>
+  if (link.room.input) return <small>{copy[locale].paused}</small>
   return <details className="voice-tools">
     <summary>{mic.transcribe} · {t.read} · {t.listen}</summary>
     <div className="stack">
@@ -175,11 +188,28 @@ function Assistance({ note, locale }: { note: VoiceNote; locale: Language }) {
           setConsent(e.target.checked)
           job.current?.abort()
           setResult(null)
+          setSource(undefined)
+          setRetry(false)
+          setFailed('')
           setSound(null)
         }}/>{processConsent[locale]}
       </label>
       {consent && <>
-        {!result && <button className="outline" disabled={!!busy} onClick={() => process()}>{mic.transcribe}</button>}
+        {!result && retry && <label className="row">{mic.language}
+          <select aria-label={mic.language} value={source ?? ''} disabled={!!busy} onChange={e => {
+            const value = e.target.value
+            setSource(value === 'unknown' ? value : languages.find(l => l.code === value)?.code)
+          }}>
+            <option value="">{tr.original}</option>
+            <option value="unknown">{copy[locale].auto}</option>
+            {languages.map(l => <option key={l.code} lang={htmlLang(l.code)} value={l.code}>
+              {l.label}{l.code !== 'en-IN' && ' · ' + l.english}
+            </option>)}
+          </select>
+        </label>}
+        {!result && <button className="outline" disabled={!!busy} onClick={() => process()}>
+          {retry ? mic.retry : mic.transcribe}
+        </button>}
         {result && <div><small>{t.transcript} · <span lang={htmlLang(result.language)}>{languageInfo(result.language).label}</span></small><p lang={htmlLang(result.language)}>{result.transcript}</p></div>}
         <div className="row">
           <LanguageChoice label={t.read} value={read} disabled={!!busy} change={lang => {
@@ -205,7 +235,7 @@ function Assistance({ note, locale }: { note: VoiceNote; locale: Language }) {
         {busy && <div className="row"><p role="status">{busy}</p>
           <button className="quiet" onClick={() => job.current?.abort()}>{copy[locale].cancel}</button>
         </div>}
-        {failed && <small role="alert">{copy[locale].unavailable}</small>}
+        {failed && <small role="alert">{failed}</small>}
       </>}
     </div>
   </details>
@@ -235,7 +265,8 @@ export function FamilySpeech({ text, language, locale, busy, lock, sent, apply }
   const [target, setTarget] = useState(language)
   const [translated, setTranslated] = useState('')
   const [pending, setPending] = useState('')
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState('')
+  const [gender, setGender] = useState<SpeakerGender>()
   const job = useRef<AbortController | null>(null)
   useLayoutEffect(() => () => {
     job.current?.abort()
@@ -247,19 +278,19 @@ export function FamilySpeech({ text, language, locale, busy, lock, sent, apply }
     const abort = new AbortController()
     job.current = abort
     lock(true)
-    setFailed(false)
+    setFailed('')
     setPending(speak ? voiceCopy[locale].generating : tr.loading)
     try {
       const response = await link.post(speak ? { op: 'speak', language, text, speaker }
-        : { op: 'translate', language, target, text }, abort.signal)
+        : { op: 'translate', language, target, text, gender }, abort.signal)
       abort.signal.throwIfAborted()
       if (speak) sent()
       else {
         const result = await response.json()
         if (!abort.signal.aborted) setTranslated(result.text)
       }
-    } catch {
-      if (!abort.signal.aborted) setFailed(true)
+    } catch (error) {
+      if (!abort.signal.aborted) setFailed(voiceProblem(error, locale))
     } finally {
       job.current = null
       setPending('')
@@ -272,7 +303,7 @@ export function FamilySpeech({ text, language, locale, busy, lock, sent, apply }
       <div className="stack">
         <LanguageChoice label={tr.written} disabled={busy} value={target} change={setTarget}/>
         {target !== language && <>
-          <small>{tr.share}</small>
+          <Wording locale={locale} disabled={busy || !!translated} value={gender} change={setGender}/>
           <button className="outline" disabled={busy} onClick={() => run(false)}>{tr.translate}</button>
           {translated && <>
             <textarea aria-label={tr.preview} lang={htmlLang(target)} value={translated} disabled={busy}
@@ -289,6 +320,6 @@ export function FamilySpeech({ text, language, locale, busy, lock, sent, apply }
     {pending && <div className="row"><p role="status">{pending}</p>
       <button className="quiet" onClick={() => job.current?.abort()}>{t.cancel}</button>
     </div>}
-    {failed && <p role="alert">{t.unavailable}</p>}
+    {failed && <p role="alert">{failed}</p>}
   </div>
 }

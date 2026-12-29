@@ -2,6 +2,7 @@ import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useStat
 import { liveCopy } from './live-copy.ts'
 import { languages, type Language } from '../languages.ts'
 import { recordingConsent, voiceCopy } from '../voice.ts'
+import { voiceProblem } from './voice-feedback.tsx'
 import { VoiceContext } from './voice.tsx'
 import { maxText, type Room, type Target } from '../room.ts'
 import { questionRate, questionSeconds } from '../question-audio.ts'
@@ -34,9 +35,9 @@ async function recognize(room: Room, permission: string, attempt: number, langua
       'Content-Type': 'audio/wav', Authorization: 'Bearer ' + permission, 'X-Room': room.roomId,
       'X-Generation': String(room.generation), 'X-Attempt': String(attempt), 'X-Language': language,
     },
-    body: clip, signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    body: clip, signal: AbortSignal.any([signal, AbortSignal.timeout(27_000)]),
   })
-  if (!res.ok) throw new Error()
+  if (!res.ok) throw new Error(res.headers.get('X-Wapas-Issue') ?? '')
   const { transcript, language: detected } = await res.json()
   if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > maxText) throw new Error()
   const result = language === 'unknown' ? languages.find(l => l.code === detected)?.code : language
@@ -50,7 +51,7 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
   const v = voiceCopy[locale]
   const [sharing, setSharing] = useState(false)
   const [sending, setSending] = useState(false)
-  const [unavailable, setUnavailable] = useState(false)
+  const [unavailable, setUnavailable] = useState('')
   const action = useRef<AbortController | null>(null)
   const [auto, setAuto] = useState(hosted)
   const [grant] = useState(permission)
@@ -94,7 +95,7 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
     setPlaying(false)
     setError(null)
     setSharing(false)
-    setUnavailable(false)
+    setUnavailable('')
     setSending(false)
   }
   function discard() {
@@ -209,7 +210,7 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
     setPlaying(false)
     setSending(send)
     setPhase('pending')
-    setUnavailable(false)
+    setUnavailable('')
     try {
       const res = await link.post({
         op: send ? 'send' : 'draft', language, auto, target: delivery.target, draftVersion: delivery.draftVersion,
@@ -221,12 +222,12 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
       clear()
       if (send) delivery.sent()
       else edit(result.transcript, false, result.language)
-    } catch {
+    } catch (error) {
       if (abort.signal.aborted) return
       action.current = null
       setPhase('review')
       setSending(false)
-      setUnavailable(true)
+      setUnavailable(voiceProblem(error, locale))
     }
   }
 
@@ -237,7 +238,7 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
     if (!current || !bytes || !grant || changed || phase !== 'review') return
     preview.current?.pause()
     setPlaying(false)
-    setUnavailable(false)
+    setUnavailable('')
     setPhase('pending')
     try {
       const sample = grant === 'practice'
@@ -246,11 +247,11 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
       if (job.current !== current) return
       clear()
       edit(result.transcript, sample, result.language)
-    } catch {
+    } catch (error) {
       if (job.current !== current) return
       if (delivery) {
         setPhase('review')
-        setUnavailable(true)
+        setUnavailable(voiceProblem(error, locale))
       } else {
         reset()
         setError('failed')
@@ -316,9 +317,9 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
       {phase === 'review' && <>
         <div className="choices">
           <button className="outline" onClick={listen}>{playing ? t.pause : t.listen}</button>
-          <button className="outline" onClick={reset}>{t.retry}</button>
+          <button className="outline" onClick={reset}>{unavailable ? v.record : t.retry}</button>
         </div>
-        {unavailable && <small role="alert">{copy[locale].unavailable}</small>}
+        {unavailable && <small role="alert">{unavailable}</small>}
         {delivery && <>
           <label className="listen">
             <input type="checkbox" checked={sharing} onChange={e => setSharing(e.target.checked)}/>
@@ -327,7 +328,7 @@ export function QuestionMic({ hosted, delivery, room, locale, language, permissi
           <button disabled={delivery.blocked} onClick={() => upload(true)}>{v.send}</button>
         </>}
         {(!link || link.live) && <button disabled={delivery?.blocked} onClick={confirm}>
-          {grant === 'practice' ? t.example : t.transcribe}
+          {grant === 'practice' ? t.example : unavailable ? t.retry + ' · ' + t.transcribe : t.transcribe}
         </button>}
       </>}
     </>}

@@ -1,5 +1,17 @@
 # Wapas status
 
+## Stage 11B · Received voice, suggestions and translation wording
+
+**Local revision on main, base `6aa7e52`.** No commit, push, deployment or billing change. The existing deployment was exercised with non-sensitive stock audio. It still runs the earlier behavior.
+
+- **Finding.** The old processing path hid the failing operation and reason. Both Read and Listen depend on recognition. Failed detection could leave the listener unable to correct the input language. The original human-audio incident could not be attributed to a single trigger. All three reported lengths passed real recognition with a public sample before edits. On the unchanged hosted service both a paired HTTP check and a Chrome recording check succeeded.
+- **Repair.** Preserved the 16 kHz PCM format, room-scoped original, per-role grants, consent, counters, interruption checks and explicit Play. Guest recognition has a 20 s provider deadline and a longer client deadline. Production diagnostics use fixed stage, reason and optional numeric upstream status. Manual retry can use the same recording with its original setting, automatic detection or a chosen language. Successful reprocessing discards previous derived readings and audio. No automatic provider retry.
+- **Suggestions.** A rejected extra phrase explained the reproduced tea/coffee failure. The structured request now restricts choices to the permitted groups. Both the final real check and fixtures passed. Sunday and Monday triggered intentional uncertainty. Confidence thresholds and output checks stand.
+- **Wording.** Optional grammatical form for each author's outgoing translation only. No inference or stored identity. The original and editable candidate remain separate. Confirmation is still required. Unspecified wording can still yield a gendered result.
+- **Live evidence.** The local production build completed original playback, real recognition, translation and stock playback in both directions, Hindi → Telugu and Kannada → English. Pre-send Telugu and English text was editable. A three-way Kannada → Hindi test checked default, masculine and feminine endings. The stage used **25/25 estimated credits**. No further Live attempts under this allowance.
+- **Offline checks.** `npm test` passed 628 tests in 18 files. Playwright passed 17 Chrome public/hosted checks and 74 WebKit public/hosted, suggestions, microphone and translation checks. `npm run lint`, `npm run typecheck`, `npm run build` and `git diff --check` passed. Vite still warns about bundle size.
+- **Next check.** Physical devices, human speech, human assessment of language quality and a post-deploy retest are outstanding. Under a separate allowance follow the [two-phone procedure](TESTING.md#next-physical-device-check) and [release instructions](DEPLOY.md#stage-11b--update-the-existing-public-service). If the symptom recurs, collect only the failing operation, category and numeric status. [Detailed evidence](TESTING.md#stage-11b).
+
 ## Stage 11A.1 · Public Live and two-way voice
 
 **Local implementation only.** The owner reports Stage 11A on Render. Public access requires deploying this version and setting the [server opt-in and limits](DEPLOY.md#public-live-on-render). The ordinary Stage 11A route had only Practice capabilities. An owner key in Render did not authorize that route. No production settings, credentials, paid plan, billing, Git history or deployment changed in this stage.

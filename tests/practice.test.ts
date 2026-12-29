@@ -6,6 +6,7 @@ import { at, type Ticket } from '../src/room.ts'
 import type { Access, ClientEvents, ServerEvents, Snapshot } from '../src/protocol.ts'
 import { inviteLifetime, practice } from '../src/server/practice.ts'
 import { roomLifetime } from '../src/server/guard.ts'
+import { publicLive } from '../src/server/public-live.ts'
 import { hostedLive } from '../src/server/hosted-live.ts'
 import { serverSettings } from '../src/server/hosting.ts'
 import { Gateway, liveLifetime } from '../src/server/gateway.ts'
@@ -18,7 +19,7 @@ const snapshot = (socket: Client) => new Promise<Snapshot>(resolve => socket.onc
 const ended = (socket: Client) => new Promise<string>(resolve => socket.once('ended', resolve))
 
 async function setup({ onTestFinished }: TestContext, send?: typeof fetch,
-  readKey = (): string | undefined => 'fixture', read?: () => Buffer, hosted = false) {
+  readKey = (): string | undefined => 'fixture', read?: () => Buffer, hosted = false, guests = false) {
   let time = 0
   const app = express()
   const http = createServer(app)
@@ -26,8 +27,10 @@ async function setup({ onTestFinished }: TestContext, send?: typeof fetch,
   const env = { RENDER: 'true', RENDER_EXTERNAL_URL: url, NODE_ENV: 'production', WAPAS_HOSTED_LIVE: url,
     WAPAS_OWNER_TOKEN: 'a'.repeat(64), SARVAM_API_KEY: 'fixture' }
   const host = hosted && send ? hostedLive(serverSettings(env, false), env, send, () => time) : undefined
-  const gateway = send && !host ? new Gateway(readKey, send, () => time) : undefined
-  const { io: server, operator } = practice(app, http, () => time, gateway, undefined, read, false, host)
+  const publicRooms = guests && send
+    ? publicLive(serverSettings(env, false), { ...env, WAPAS_PUBLIC_LIVE: 'true' }, send, () => time) : undefined
+  const gateway = send && !host && !guests ? new Gateway(readKey, send, () => time) : undefined
+  const { io: server, operator } = practice(app, http, () => time, gateway, undefined, read, false, host, publicRooms)
   const clients: Client[] = []
   onTestFinished(async () => {
     for (const client of clients) client.disconnect()
@@ -1162,4 +1165,71 @@ test('a disconnected or restarted hosted room cannot restore an invitation, sess
   expect((await fresh.post('live/invite', { session: fresh.access.session, invite: fresh.invite })).status).toBe(403)
   expect(fresh.initial.live).toBe(false)
   expect(live.send).not.toHaveBeenCalled()
+})
+
+test('public voice requires the current paired seat and isolates audio and transcripts even with a known note ID', async ctx => {
+  const send = vi.fn<typeof fetch>(async () => Response.json({ transcript: 'One red pot', language_code: 'en-IN' }))
+  const { post, participant, connect, initial, origin } = await setup(ctx, send, undefined, undefined, true, true)
+  async function pair(p: Client, start: Snapshot) {
+    const access: Access = await (await post('join', { invite: start.invite!.token })).json()
+    const family = connect(access.session)
+    const before = await snapshot(family)
+    const accepted = snapshot(family)
+    expect(await p.emitWithAck('guestConsent', { grant: start.guest!.grant, allowed: true })).toBe(true)
+    await accepted
+    const active = snapshot(p)
+    const other = snapshot(family)
+    expect(await family.emitWithAck('guestConsent', { grant: before.guest!.grant, allowed: true })).toBe(true)
+    const auth = async (view: Promise<Snapshot>) => 'Bearer ' + (await view).guest!.grant
+    return { family, room: before.room, first: await auth(active), second: await auth(other) }
+  }
+  const a = await pair(participant, initial)
+  const access: Access = await (await post('rooms', {})).json()
+  const p2 = connect(access.session)
+  const b = await pair(p2, await snapshot(p2))
+  const writing = snapshot(participant)
+  await a.family.emitWithAck('input', { type: 'inputStarted', ...at(a.room) })
+  const input = (await writing).room
+  const clip = questionWave(new Float32Array(4000).fill(.1))
+  const upload = (auth: string, body = clip) => fetch(origin + '/api/voice', {
+    method: 'POST', body, headers: { origin, authorization: auth, 'content-type': 'audio/wav',
+      'X-Voice': JSON.stringify({ op: 'send', ...at(input), language: 'en-IN', auto: true, attempt: 1, process: true }) },
+  })
+  expect((await upload('Bearer ' + initial.guest!.grant)).status).toBe(403)
+  expect((await upload(b.second)).status).toBe(409)
+  expect((await upload(a.second, new Uint8Array(maxQuestionBytes + 1))).status).toBe(400)
+  const received = snapshot(participant)
+  expect((await upload(a.second)).status).toBe(204)
+  const view = await received
+  const room = view.room
+  expect(room.questions.length).toBe(1)
+  const id = room.questions[0]!.note!.id
+  expect(JSON.stringify(view)).not.toContain('wav')
+  expect((await upload(a.second)).status).toBe(409)
+  const read = { op: 'read', ...at(room), id, attempt: 2 }
+  expect((await post('voice', read)).status).toBe(403)
+  expect((await post('voice', read, 'https://elsewhere.invalid', a.first)).status).toBe(403)
+  expect((await post('voice', read, origin, b.first)).status).toBe(409)
+  expect((await post('voice', { ...read, ...at(b.room) }, origin, b.first)).status).toBe(404)
+  const played = await post('voice', read, origin, a.first)
+  expect(played.headers.get('cache-control')).toBe('no-store')
+  expect(new Uint8Array(await played.arrayBuffer())).toEqual(clip)
+  const process = { ...read, op: 'process', consent: true }
+  expect((await post('voice', { ...process, consent: false }, origin, a.first)).status).toBe(400)
+  expect((await post('voice', process, origin, a.second)).status).toBe(503)
+  expect(send).not.toHaveBeenCalled()
+  expect(await (await post('voice', process, origin, a.first)).json()).toEqual({ transcript: 'One red pot', language: 'en-IN' })
+  expect((await post('voice', { ...process, ...at(b.room) }, origin, b.first)).status).toBe(503)
+  expect((await post('voice', { ...process, attempt: 3 }, origin, a.first)).status).toBe(200)
+  expect(send).toHaveBeenCalledTimes(1)
+  const stopped = snapshot(participant)
+  expect(await participant.emitWithAck('stopLive')).toBe(true)
+  const current = await stopped
+  expect(JSON.stringify(current)).not.toContain('One red pot')
+  expect((await post('voice', read, origin, a.first)).status).toBe(403)
+  const fresh = 'Bearer ' + current.guest!.grant
+  expect((await post('voice', read, origin, fresh)).status).toBe(200)
+  expect((await post('voice', process, origin, fresh)).status).toBe(429)
+  expect(await participant.emitWithAck('command', 'end')).toBe(true)
+  expect((await post('voice', read, origin, fresh)).status).toBe(403)
 })

@@ -1,6 +1,7 @@
+import type { VoiceNote } from './protocol.ts'
 import type { Language } from './languages.ts'
 
-export type Question = Readonly<{ id: string; revision: number; text: string; language: Language }>
+export type Question = Readonly<{ id: string; revision: number; text: string; language: Language; note?: VoiceNote }>
 type Stamp = Readonly<{ roomId: string; generation: number }>
 export type Room = Stamp & Readonly<{
   questions: readonly Question[]
@@ -16,7 +17,7 @@ export type Input = Stamp & (
 
 type RoomEvent =
   | Exclude<Input, { type: 'confirmed' }>
-  | (Extract<Input, { type: 'confirmed' }> & { id: string })
+  | (Extract<Input, { type: 'confirmed' }> & { id: string; note?: VoiceNote })
   | { type: 'closed' | 'interrupted' }
 
 export const maxReplies = 64
@@ -49,13 +50,13 @@ export function advance(room: Room, event: RoomEvent): Room {
       return room.input ? next : room
     case 'confirmed': {
       if (!room.input || questions.length >= maxQuestions || questions.some(q => q.id === event.id)) return room
-      const question = { id: event.id, revision: 1, text: event.text, language: event.language }
+      const question = { id: event.id, revision: 1, text: event.text, language: event.language, ...(event.note && { note: event.note }) }
       return { ...next, questions: [...questions, question] }
     }
     case 'corrected': {
       const old = questions.find(q => q.id === event.id)
-      if (!old || old.revision !== event.revision) return room
-      const corrected = { ...old, revision: old.revision + 1, text: event.text, language: event.language }
+      if (!old || (old.note && !old.note.speaker) || old.revision !== event.revision) return room
+      const corrected = { id: old.id, revision: old.revision + 1, text: event.text, language: event.language }
       return { ...next, questions: questions.map(q => q === old ? corrected : q) }
     }
   }

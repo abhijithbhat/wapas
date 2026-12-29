@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { htmlLang, type Language } from '../languages.ts'
 import type { Access, Command } from '../protocol.ts'
@@ -6,6 +6,10 @@ import { copy } from './copy.ts'
 import { Arrow, InvitePanel, LanguageChoice } from './controls.tsx'
 import { Family, Participant } from './conversation.tsx'
 import { enter, launch, remember, useRoom } from './session.ts'
+import { voiceCopy } from '../voice.ts'
+import { liveCopy } from './live-copy.ts'
+import { questionCopy } from './question-copy.ts'
+import { channel, VoiceContext } from './voice.tsx'
 import { Hosted } from './hosted.tsx'
 import { recordingCopy } from './recording-copy.ts'
 import { Playback } from './playback.ts'
@@ -15,11 +19,12 @@ import { FirstUse } from './first-use.tsx'
 
 type Exit = 'expired' | 'ended' | 'left'
 
-function Room({ access, locale, end, player, header }: {
+function Room({ access, locale, end, player, header, owner }: {
+  owner: boolean
   access: Access; locale: Language; end: (reason: Exit, hasHistory: boolean) => void
   player: Playback; header: (connected?: boolean) => React.ReactNode
 }) {
-  const { local, online, busy, act, request, retry, failed, speak, speech, changePersonal, waiting,
+  const { local, online, busy, act, request, retry, failed, speak, speech, generating, changePersonal, waiting,
     changeHold, holdBusy, getIdeas, allowIdeas, translate, readCheck, allowTranslation, stopPlayback, stopLive } =
     useRoom(access, locale, finish, player)
   function finish(reason: Exit) {
@@ -62,10 +67,14 @@ function Room({ access, locale, end, player, header }: {
   const leave = family ? t.leave : t.end
   const linked = !!local?.view.paired && online
   const live = linked && !!local?.view.live
+  const voiceAttempt = useRef(0)
+  const guest = local?.view.guest
+  const audio = local && guest ? channel(guest, local.view.role, local.view.room, live, linked, () => ++voiceAttempt.current) : null
+  const v = voiceCopy[locale]
   const textFallback = linked && local?.hadLive && !live
   const props = local && {
     t, state: local.state, act, request, busy, replies: local.view.replies, canSend: linked && !busy,
-    live, hosted: live && !!local.view.liveUntil, speak, speech, playing: local.view.playing,
+    live, hosted: live && !!(local.view.liveUntil || guest), guest: !!guest, speak, speech, generating, playing: local.view.playing,
     holding: linked ? local.view.holding : null, changeHold, holdBusy,
     ideas: linked ? local.view.ideas : undefined, getIdeas, allowIdeas,
     translation: linked ? local.view.translation : undefined, translate, allowTranslation, readCheck, checks: local.view.checks,
@@ -77,20 +86,36 @@ function Room({ access, locale, end, player, header }: {
       {local ? t.reconnect : t.connecting}<button className="quiet" onClick={retry}>{t.retry}</button>
     </div> : local?.view.joined && !linked && <p className="notice" role="status">{t.disconnected}</p>}
     {failed && <p className="notice" role="alert">{t.failed}</p>}
-    {local && props && <>
+    {local && props && <VoiceContext value={audio}>
       <div className="row room-bar">
         <span className={live ? 'mode live' : 'mode'} role="status">
-          {live ? t.live : t.practice + ' · ' + t.textReplies}
+          {live ? t.live : guest ? linked ? v.basic : v.waiting : t.practice + ' · ' + t.textReplies}
         </span>
+        {live && guest && <button className="end" onClick={stopLive}>{liveCopy[locale].stop}</button>}
         {!confirm && <button className="quiet" onClick={() => setConfirm(true)}>{leave}</button>}
       </div>
-      {online && <Hosted view={local.view} access={access} locale={locale} request={request}
+      {linked && guest && !live && <section className="panel stack guest-consent">
+        <p>{v.consent}</p>
+        {guest.status !== 'open' && <p className="notice" role="status">
+          {guest.status === 'full' ? v.full : guest.status === 'limit' ? v.limit : t.unavailable}
+        </p>}
+        <div className="row">
+          {guest.accepted && guest.status === 'open' && <strong role="status">{v.waiting}</strong>}
+          {guest.status !== 'offline' && guest.status !== 'limit' && (!guest.accepted || guest.status !== 'open') &&
+            <button disabled={busy || local.view.room.input}
+              onClick={() => request(s => s.emitWithAck('guestConsent', { grant: guest.grant, allowed: true }))}>
+              {guest.status === 'open' ? v.enable : questionCopy[locale].retry}
+            </button>}
+          {guest.accepted && <button className="quiet" onClick={stopLive}>{t.cancel}</button>}
+        </div>
+      </section>}
+      {online && (!guest || owner) && <Hosted view={local.view} access={access} locale={locale} request={request}
         busy={busy} stop={stopLive} />}
-      {(textFallback || speech === 'failed') && <div className="notice">
-        {textFallback && <p role="status">{t.fallback}</p>}
+      {((textFallback && !guest) || speech === 'failed') && <div className="notice">
+        {textFallback && !guest && <p role="status">{t.fallback}</p>}
         {speech === 'failed' && <p role="alert">{family ? t.playFailed : t.voiceFailed}</p>}
       </div>}
-      {live && <VoiceBar key={props.personal?.grant} t={t} personal={props.personal} mode={props.mode}
+      {live && !guest && <VoiceBar key={props.personal?.grant} t={t} personal={props.personal} mode={props.mode}
         change={changePersonal} busy={busy || speech === 'checking' || speech === 'pending' || props.playing} />}
       {local.view.playingId && <div className="row notice playback">
         <strong role="status">{t.playing}</strong>
@@ -119,12 +144,13 @@ function Room({ access, locale, end, player, header }: {
         <p>{t.operatorHelp}</p>
         <code>{local.view.operatorCode}</code>
       </details>}
-    </>}
+    </VoiceContext>}
   </main></>
 }
 
 function App() {
   const [page, setPage] = useState(launch)
+  const publicRooms = document.documentElement.dataset.guest === 'true'
   const [working, setWorking] = useState(false)
   const [listen, setListen] = useState(false)
   const [expiredHistory, setExpiredHistory] = useState(false)
@@ -181,12 +207,12 @@ function App() {
         {brand}
         {connected && <span className="presence" role="status">{t.paired}</span>}
       </div>
-      {!access && <span className="mode" role="status">{t.practice} · {t.textReplies}</span>}
+      {!access && <span className="mode" role="status">{publicRooms ? voiceCopy[locale].basic : t.practice + ' · ' + t.textReplies}</span>}
       <LanguageChoice label={t.locale} value={locale} change={change} />
     </header>
 
-  if (access) return <Room access={access} end={end} locale={locale} player={player} header={header} />
-  if (!joining && (!message || message === 'unavailable')) return <FirstUse brand={brand} locale={locale}
+  if (access) return <Room owner={!!page.owner} access={access} end={end} locale={locale} player={player} header={header} />
+  if (!joining && (!message || message === 'unavailable')) return <FirstUse publicRooms={publicRooms} brand={brand} locale={locale}
     change={change} working={working} start={start} unavailable={message === 'unavailable'} />
   return <>
     {header(false)}
@@ -204,7 +230,7 @@ function App() {
         <div className="welcome">
           <h1>{t.joinTitle}</h1>
           <p>{t.joinHelp}</p>
-          {(localOperator || page.liveInvite) && <label className="listen">
+          {((localOperator && !publicRooms) || page.liveInvite) && <label className="listen">
             <input type="checkbox" checked={listen} disabled={working} onChange={e => setListen(e.target.checked)} />
             <span>{t.listen}</span>
           </label>}

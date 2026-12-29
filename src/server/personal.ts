@@ -73,7 +73,7 @@ export function prepareReference(bytes: Buffer): Reference {
   }
 }
 
-export async function clone(send: typeof fetch, key: string, review: Review, reference: Reference, signal: AbortSignal) {
+export async function clone(send: typeof fetch, key: string, review: Pick<Review, 'language' | 'text'>, reference: Reference, signal: AbortSignal) {
   signal.throwIfAborted()
   const body = new FormData()
   body.set('ref_audio', new Blob([Uint8Array.from(reference)], { type: 'audio/wav' }), 'reference.wav')

@@ -12,7 +12,7 @@ import type { Playback } from './playback.ts'
 type Connection = Socket<ServerEvents, ClientEvents>
 type Local = { view: Snapshot; state: Turn; hadLive: boolean }
 type End = 'expired' | 'ended' | 'left'
-type Launch = { liveInvite?: boolean; invite: string | null; access: Access | null; locale: Language }
+type Launch = { owner?: boolean; liveInvite?: boolean; invite: string | null; access: Access | null; locale: Language }
 const storageKey = 'wapas.tab'
 
 export function newMessageId() {
@@ -52,12 +52,13 @@ export function remember(access: Access | null, locale: Language) {
 
 export function launch(): Launch {
   const liveInvite = location.hash.startsWith('#live=')
-  const invite = location.hash ? location.hash.slice(1).replace(/^(family|live)=/, '') : null
+  const owner = location.hash === '#owner'
+  const invite = !owner && location.hash ? location.hash.slice(1).replace(/^(family|live)=/, '') : null
   history.replaceState(null, '', location.pathname)
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
   // A newly opened tab can inherit a copy of sessionStorage. Resume only on
   // a reload of this document. An invitation always starts a separate join.
-  if (invite === null && navigation?.type === 'reload' && !window.opener) {
+  if (!owner && invite === null && navigation?.type === 'reload' && !window.opener) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
       if (saved?.access?.expiresAt > Date.now() && typeof saved.access.session === 'string' &&
@@ -67,7 +68,7 @@ export function launch(): Launch {
     } catch { /* No usable tab session. */ }
   }
   remember(null, 'en-IN')
-  return { invite, liveInvite, access: null, locale: 'en-IN' }
+  return { invite, liveInvite, owner, access: null, locale: 'en-IN' }
 }
 
 export async function enter(invite: string | null, playback: boolean): Promise<Access | 'invalid' | 'unavailable'> {
@@ -86,7 +87,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
   const [online, setOnline] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [speech, setSpeech] = useState<'pending' | 'checking' | 'failed' | 'personalFailed' | null>(null)
+  const [speech, setSpeech] = useState<'pending' | 'generating' | 'checking' | 'failed' | 'personalFailed' | null>(null)
   const [waiting, setWaiting] = useState<Ticket | null>(null)
   const [holdBusy, setHoldBusy] = useState(false)
   const speaking = useRef<Review | null>(null)
@@ -203,7 +204,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
         ...prev, state: turn(prev.state, { type: 'translated', key: key!, purpose, text, practice: !view.live }),
       })
     }
-    if (!view.live) return finish(practiceTranslation(words))
+    if (!view.live) return finish(view.guest ? null : practiceTranslation(words))
     const job = { ...at(key), grant: permission!.grant, attempt: ++attempt.current, target: words.target }
     const target = targetOf(key)
     let request: TranslationRequest
@@ -279,7 +280,7 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     if (preview) player.unlock()
     act(action)
     speaking.current = review
-    setSpeech(preview ? 'checking' : 'pending')
+    setSpeech(preview ? 'checking' : view.guest ? 'generating' : 'pending')
     const ok = await peer.timeout(preview ? 78_000 : 48_000).volatile.emitWithAck('speak', {
       ...review, interim, ...(personal && { grant: view.personal?.grant, preview }),
     }).catch(() => false)
@@ -331,7 +332,10 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     peer.on('ended', finish)
     peer.on('current', (ticket, ack) => {
       const review = speaking.current
-      ack(!!review && peer.connected && sameBinding(review, ticket) && review.text === ticket.text)
+      const valid = !!review && peer.connected && sameBinding(review, ticket) && review.text === ticket.text
+      // The server asks for this check after synthesis and again before Play.
+      if (valid) setSpeech(phase => phase === 'generating' ? 'pending' : phase)
+      ack(valid)
     })
     peer.on('clip', (ticket, audio) => {
       if (!speaking.current) setSpeech(null)
@@ -437,13 +441,14 @@ export function useRoom(access: Access, locale: Language, onEnd: (reason: End) =
     const id = local?.view.playingId
     const peer = socket.current
     if (!id || !peer?.connected) return
-    if (local?.view.liveUntil) player.pause(id)
+    if (local?.view.liveUntil || local?.view.guest) player.pause(id)
     else player.stop(id)
     const ok = await peer.timeout(2000).emitWithAck('stopPlayback', id).catch(() => null)
     if (ok === null && peer.connected) peer.disconnect()
   }
 
-  return { local, online, failed, busy, stopPlayback, stopLive, act, request, speak, speech, changePersonal, waiting,
+  return { local, online, failed, busy, stopPlayback, stopLive, act, request, speak,
+    speech: speech === 'generating' ? 'pending' as const : speech, generating: speech === 'generating', changePersonal, waiting,
     changeHold, holdBusy, getIdeas, allowIdeas, translate, readCheck, allowTranslation, retry: () => {
     if (navigator.onLine) socket.current?.connect()
   } }

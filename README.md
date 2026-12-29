@@ -8,15 +8,25 @@ A daughter asks if she should visit on Sunday. Her father starts typing “Yes.�
 
 Wapas is an assistive communication prototype for adults who can read and tap but cannot rely on speech. **Every reply stays with the question it answers.** When a new question starts, Wapas pauses sending and keeps the earlier draft. The participant can finish it, answer the new question separately or stay silent.
 
-[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Render setup](docs/DEPLOY.md#stage-11a-on-the-existing-render-service) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Languages and family phrases](docs/TRANSLATION.md)
+[Run locally](#run-locally) · [Try the Sunday test](#try-the-sunday-test) · [Render setup](docs/DEPLOY.md#public-live-on-render) · [Local voice check](docs/SMOKE.md) · [Verified results](#verified-results) · [Languages and family phrases](docs/TRANSLATION.md)
 
 ## What works today
+
+**Stage 11A.1 · Public family rooms.** Once the operator [enables public Live](docs/DEPLOY.md#public-live-on-render), choose **Start a family conversation** or **Create room**. Share the single-use link privately. The second person selects **Join as family**. No visitor account, owner token or operator is needed. Either person can type or send an original voice message without a provider. Each can select **Allow Live** to use Sarvam once both consent. **Stop Live** keeps text and original recordings available. This change is local until deployed.
+
+- **Speak or type.** Either person can start. On the asking device use **Ask by voice**. On the replying device choose a question or **I want to say something**, then **Record voice**. Hold to talk or tap start and stop. Listen, retry, cancel, send the original, or transcribe and edit. Stopping never sends. A second question pauses a recording’s delivery until you choose the earlier question again.
+- **Read and listen.** Choosing **Read question in** requests a private translation of a submitted question after permission. For replies, choose **Send in**, translate, edit, check the meaning and approve the exact wording. Use **Send text** or **Speak** with the displayed stock voice. The listener chooses **Play**. Optional suggestions require separate family permission.
+- **Original recordings.** **Play original** works independently of Sarvam. Allow processing on the sending screen before sending if the other person should be able to request a transcript, private reading or translated stock voice. The listener must also opt in. Read and listen preferences are independent. [Two-minute check and evidence](docs/TESTING.md#public-visitor-check).
+
+**Try a 30-second example** opens the separately labelled Practice story. It never needs a room, credential or provider request.
 
 **Try replying as Appa.** In the one-device Practice example, choose the Kannada reply, keep it with Sunday, check the exact words and send. Tap **Play** on the daughter’s screen to hear [one prerecorded Sarvam stock reply](docs/PRACTICE-AUDIO.md). Monday stays open. She can check her understanding, and Appa can clarify or leave it unanswered.
 
 **Stage 11A adds [owner-authorised Live on Render](docs/DEPLOY.md#stage-11a-on-the-existing-render-service).** The owner creates a fresh private invitation, checks the pair and the available credit balance, then activates one room for at most five minutes. The asking device can request an editable Saaras transcript and allow private reading translations. The replying device can translate, edit, approve and send text or use a selected Bulbul stock voice. Both can stop Live. [Scope and fixture evidence](docs/STATUS.md#stage-11a--controlled-hosted-live) are local. The public deployment has not been changed by this work.
 
-**Practice is the default.** Create a temporary room, share a single-use family invitation and exchange typed questions and replies. Private drafts survive interruptions, cancellations and corrections in the open tab. Practice needs no key, microphone or paid service.
+**With public Live off, Practice is the default.** Create a temporary room, share a single-use family invitation and exchange typed questions and replies. Private drafts survive interruptions, cancellations and corrections in the open tab. Practice needs no key, microphone or paid service.
+
+### Earlier milestones and local operator modes
 
 **Stage 03 adds optional stock speech.** With family playback consent and a short local operator grant, the participant can review the question, exact reply, language and speaker and select **Speak**. Both screens label the voice **Synthetic · Sarvam stock voice**. The Bulbul v4 Flash path has passed mocked checks in all eleven languages. [Stage 10B](docs/TESTING.md#stage-10b--live-recording) captured one live Kannada stock playback. Broader quality and account usage remain unverified.
 
@@ -32,7 +42,7 @@ Wapas is an assistive communication prototype for adults who can read and tap bu
 
 **Stage 08 puts the conversation first.** Use **Write a reply** to reach the draft and **Review** to check the outgoing words. Neither action sends anything. **Hide drafts** covers the private workspace when the phones are side by side. **Show drafts** brings it back. For a voice reply, the family member selects **Play** each time.
 
-**Stage 09 prepares HTTPS Practice.** On the family screen, open **ಅಭ್ಯಾಸದ ಪ್ರಶ್ನೆಗಳು**, **പരിശീലന ചോദ്യങ്ങൾ** or **Practice questions**. Pick Sunday or Monday, edit the example and choose **Send question**. The other screen can draft, review and send an answer independently. See the [no-card demo guide](docs/DEPLOY.md) for the private Cloudflare option, the public Render alternative and shutdown steps. Public visitors stay in Practice.
+**Stage 09 prepares HTTPS Practice.** On the family screen, open **ಅಭ್ಯಾಸದ ಪ್ರಶ್ನೆಗಳು**, **പരിശീലന ചോദ്യങ്ങൾ** or **Practice questions**. Pick Sunday or Monday, edit the example and choose **Send question**. The other screen can draft, review and send an answer independently. See the [no-card demo guide](docs/DEPLOY.md) for the private Cloudflare option, the public Render alternative and shutdown steps. With public Live off, ordinary rooms stay in Practice.
 
 **Reply language starts on Auto.** Leave the interface in English and type “ചായ മതി.” The line below the editor shows **Detected · മലയാളം · Anagha** on a fresh browser. Replace the words with “ಚಹಾ ಸಾಕು.” and it switches to Kannada and Chaitra. You can check this in Practice without spending credits.
 
@@ -56,7 +66,7 @@ Choose the globe menu for the screen language. Each person controls their own de
 
 **Tested** covers local browser and fixture checks of typing, question binding across interruptions, Hold My Turn, independent messages, Correct Me and listener checks. Practice offers local suggestions for familiar questions such as visits and tea or coffee. New scripts use a small set of exact prompts. Other wording can get no suggestions. Anyone can type, edit, decline or stay silent. Only an explicit confirmation counts.
 
-**Speech and translation** columns show documented provider contracts tested with substitutes. All interfaces can play the same [prerecorded Kannada stock line](docs/PRACTICE-AUDIO.md) after approval and Play. Room replies in Practice are text. Practice transcription is labelled sample text. Private Live uses Saaras, Translate and Bulbul only with the relevant grant and permissions. Prism and 105B returned scripted responses in these tests. Their behaviour in each language needs Live verification. Personal voice checks remain restricted to Kannada, Malayalam and English.
+**Speech and translation** columns show documented provider contracts tested with substitutes. All interfaces can play the same [prerecorded Kannada stock line](docs/PRACTICE-AUDIO.md) after approval and Play. Room replies in Practice are text. Practice transcription is labelled sample text. Public and private Live use Saaras, Translate and Bulbul only with the relevant grants and permissions. Prism and 105B returned scripted responses in these tests. Their behaviour in each language needs Live verification. Personal voice checks remain restricted to Kannada, Malayalam and English.
 
 Odia uses `od-IN` with Sarvam and `or-IN` in HTML. Hindi and Marathi share Devanagari. Ambiguous words may keep the preferred language. Check the label and change it manually when needed. The eight new translations need human language review. See [test evidence and the optional owner check](docs/TESTING.md#stage-10d--multilingual-practice).
 
@@ -131,17 +141,17 @@ The local server uses plain HTTP. Use synthetic examples and keep the port off t
 ### Privacy and control
 
 - The family never receives a private draft. **Send text** stays available without Sarvam. In Live, **Translate** sends the selected words and language codes to Sarvam. In an authorised Render room, choosing a different **Read question in** language does this directly after family permission. **Speak** separately sends the approved words for speech. **Please repeat** and **Give me a moment** are editable. Sending either unchanged leaves the question open.
-- With family transcription enabled, **Transcribe** sends only the reviewed clip and language choice through the server to Sarvam. Only the family tab gets the unconfirmed transcript. Neither audio nor unconfirmed text is included in room history or reconnect messages.
+- **Transcribe** sends the chosen recording and language setting to Sarvam through the server. An unsent transcript stays on the requesting screen. A separate **Send voice** deliberately shares the recording with the other seat. Wapas keeps delivered audio in room memory, up to 15 seconds per original, 24 items and 6 MiB total. Socket snapshots contain message metadata only for these clips. Each playback requires an authorized room request or the current in-memory player. Private readings and up to 2 MiB of listening audio are cleared on loss of Live consent. Provider retention is unverified. The host terminates TLS and the server handles plaintext.
 - Only the opted-in family tab receives spoken reply audio. Each new reply waits for **Play**, even if the device played a previous reply. Starting a question stops pending or active audio. Words already heard cannot be retracted. Hosted stock replies can be replayed locally for up to 30 seconds after first playback finishes or stops, with fresh server permission. Reconnecting can recover the labelled text without replaying audio.
 - **Play private check** uses a fixed line and plays only for the owner. A separate [consent gate](src/server/consent.ts) binds the reference to one session. Revoke clears the local reference and stops playback. The owner controls the original file. Provider deletion is unverified.
 - The family invitation expires within five minutes and can be revoked before use. Share it privately. The first person to redeem it gets the family role.
 - A connection loss keeps drafts editable in the open tab. Reconnecting never sends them automatically. A full reload can restore the session but loses unsent drafts.
-- The browser saves only the selected public [stock speaker IDs](https://docs.sarvam.ai/api-reference/text-to-speech/convert.md) as voice preferences. These can persist across rooms on the same browser profile. If storage is blocked, choices last for the open room.
+- The browser remembers reading and listening language codes in this tab. It saves the selected public [stock speaker IDs](https://docs.sarvam.ai/api-reference/text-to-speech/convert.md) as voice preferences. These can persist across rooms on the same browser profile. If storage is blocked, choices last for the open room.
 - The server keeps rooms in memory for up to 20 minutes. **End room** or **Leave room** clears the conversation for both people. A server restart clears all rooms.
 
 ## Verified results
 
-See [Stage 10D evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
+See [Stage 11A.1 evidence and remaining checks](docs/STATUS.md) for the current build. The earlier checkpoints below used Node.js 24.22.3 LTS and npm 11.5.1.
 
 | Check | Stage 01 checkpoint | Stage 06 checkpoint |
 | --- | --- | --- |
@@ -158,7 +168,7 @@ The Playwright suite builds the app and starts a local production server on port
 
 ## Translation limits
 
-Local tests cover all 110 directions using fictional examples. Earlier local sessions verified one Kannada → English and one Kannada → Malayalam request. The remaining 108 directions and broader language quality have no Live evidence. Unlisted Practice wording returns **Translation unavailable**. If the words look wrong, edit the translation or choose **Use my original words**.
+Local tests cover all 110 directions using fictional examples. Earlier local sessions verified one Kannada → English and one Kannada → Malayalam request. Stage 11A.1 also verified Hindi → Telugu and Kannada → Hindi with fictional phrases through real adapters. Other directions and broader language quality still require verification. Unlisted Practice wording returns **Translation unavailable**. If the words look wrong, edit the translation or choose **Use my original words**.
 
 The participant must approve the exact outgoing wording, including any translation. Both people must know when a voice is synthetic. AI must never send or speak on the participant’s behalf without their deliberate action.
 

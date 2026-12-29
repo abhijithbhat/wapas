@@ -1,7 +1,9 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { liveCopy } from './live-copy.ts'
 import { languages, type Language } from '../languages.ts'
-import { maxText, type Room } from '../room.ts'
+import { recordingConsent, voiceCopy } from '../voice.ts'
+import { VoiceContext } from './voice.tsx'
+import { maxText, type Room, type Target } from '../room.ts'
 import { questionRate, questionSeconds } from '../question-audio.ts'
 import { capture, microphone, type CaptureError } from './capture.ts'
 import { LanguageChoice } from './controls.tsx'
@@ -13,6 +15,7 @@ type Job = { abort: AbortController; release: AbortController; hold: boolean; st
 type Clip = Uint8Array<ArrayBuffer>
 type Props = {
   hosted: boolean
+  delivery?: { target?: Target; draftVersion?: number; blocked: boolean; sent: () => void } | undefined
   room: Room
   locale: Language
   language: Language
@@ -41,8 +44,14 @@ async function recognize(room: Room, permission: string, attempt: number, langua
   return { transcript, language: result }
 }
 
-export function QuestionMic({ hosted, room, locale, language, permission, change, nextAttempt, edit, cancel }: Props) {
+export function QuestionMic({ hosted, delivery, room, locale, language, permission, change, nextAttempt, edit, cancel }: Props) {
   // A Practice recording can never turn into an upload if the operator changes mode.
+  const link = useContext(VoiceContext)
+  const v = voiceCopy[locale]
+  const [sharing, setSharing] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const action = useRef<AbortController | null>(null)
   const [auto, setAuto] = useState(hosted)
   const [grant] = useState(permission)
   const [format] = useState(microphone)
@@ -69,6 +78,8 @@ export function QuestionMic({ hosted, room, locale, language, permission, change
     }
   }
   function clear() {
+    action.current?.abort()
+    action.current = null
     const current = job.current
     job.current = null
     holding.current = null
@@ -82,6 +93,9 @@ export function QuestionMic({ hosted, room, locale, language, permission, change
     setPhase('ready')
     setPlaying(false)
     setError(null)
+    setSharing(false)
+    setUnavailable(false)
+    setSending(false)
   }
   function discard() {
     clear()
@@ -176,12 +190,54 @@ export function QuestionMic({ hosted, room, locale, language, permission, change
       if (preview.current === audio) { reset(); setError('unsupported') }
     }
   }
+  // A new turn pauses the reviewed clip. It never changes its destination.
+  useLayoutEffect(() => {
+    if (action.current) {
+      action.current.abort()
+      action.current = null
+      setSending(false)
+      setPhase('review')
+    }
+  }, [room.generation, link?.guest.grant, delivery?.blocked])
+
+  async function upload(send: boolean) {
+    const bytes = clip.current
+    if (!link || !delivery || delivery.blocked || action.current || !bytes || phase !== 'review') return
+    const abort = new AbortController()
+    action.current = abort
+    preview.current?.pause()
+    setPlaying(false)
+    setSending(send)
+    setPhase('pending')
+    setUnavailable(false)
+    try {
+      const res = await link.post({
+        op: send ? 'send' : 'draft', language, auto, target: delivery.target, draftVersion: delivery.draftVersion,
+        ...(send && { process: sharing }),
+      }, abort.signal, bytes)
+      const result = send ? null : await res.json()
+      if (abort.signal.aborted) return
+      action.current = null
+      clear()
+      if (send) delivery.sent()
+      else edit(result.transcript, false, result.language)
+    } catch {
+      if (abort.signal.aborted) return
+      action.current = null
+      setPhase('review')
+      setSending(false)
+      setUnavailable(true)
+    }
+  }
+
   async function confirm() {
+    if (delivery?.target) return upload(false)
     const current = job.current
     const bytes = clip.current
     if (!current || !bytes || !grant || changed || phase !== 'review') return
-    stopPreview()
-    clip.current = null
+    preview.current?.pause()
+    setPlaying(false)
+    setUnavailable(false)
     setPhase('pending')
     try {
       const sample = grant === 'practice'
@@ -192,9 +248,14 @@ export function QuestionMic({ hosted, room, locale, language, permission, change
       edit(result.transcript, sample, result.language)
     } catch {
       if (job.current !== current) return
-      reset()
-      setError('failed')
-    } finally { bytes.fill(0) }
+      if (delivery) {
+        setPhase('review')
+        setUnavailable(true)
+      } else {
+        reset()
+        setError('failed')
+      }
+    }
   }
   const problem = error ?? (changed && phase !== 'pending' ? 'failed' : !grant ? 'unavailable'
     : format === 'unsupported' || format === 'insecure' ? format : null)
@@ -214,12 +275,13 @@ export function QuestionMic({ hosted, room, locale, language, permission, change
         <strong>{t.language}</strong>
         <LanguageChoice value={language} label={t.language} disabled={phase !== 'ready' && phase !== 'review'} change={change} />
       </div>}
-      <small>{grant === 'practice' ? t.practice : t.live}</small>
+      {delivery && <small>{v.privacy}</small>}
+      {(!link || link.live) && <small>{link ? v.consent : grant === 'practice' ? t.practice : t.live}</small>}
       {(phase === 'ready' || active) && <>
         {!auto && <small>{t.mixed}</small>}
         <label className="listen">
           <input type="checkbox" checked={consent} disabled={active} onChange={e => setConsent(e.target.checked)} />
-          <span>{t.consent}</span>
+          <span>{delivery ? recordingConsent[locale] : t.consent}</span>
         </label>
         <div className="choices">
           <button className="hold" disabled={!consent || (active && !hold)}
@@ -247,7 +309,7 @@ export function QuestionMic({ hosted, room, locale, language, permission, change
         </div>
       </>}
       {phase !== 'ready' && <div role="status" className="mic-status">
-        <strong>{t[phase]}</strong>
+        <strong>{sending ? v.sending : t[phase]}</strong>
         {phase === 'recording' && <span role="timer" aria-live="off">{elapsed} / {questionSeconds} s</span>}
         {phase === 'review' && clip.current && <span>{((clip.current.length - 44) / (2 * questionRate)).toFixed(1)} s</span>}
       </div>}
@@ -256,12 +318,22 @@ export function QuestionMic({ hosted, room, locale, language, permission, change
           <button className="outline" onClick={listen}>{playing ? t.pause : t.listen}</button>
           <button className="outline" onClick={reset}>{t.retry}</button>
         </div>
-        <button onClick={confirm}>{grant === 'practice' ? t.example : t.transcribe}</button>
+        {unavailable && <small role="alert">{copy[locale].unavailable}</small>}
+        {delivery && <>
+          <label className="listen">
+            <input type="checkbox" checked={sharing} onChange={e => setSharing(e.target.checked)}/>
+            {v.share}
+          </label>
+          <button disabled={delivery.blocked} onClick={() => upload(true)}>{v.send}</button>
+        </>}
+        {(!link || link.live) && <button disabled={delivery?.blocked} onClick={confirm}>
+          {grant === 'practice' ? t.example : t.transcribe}
+        </button>}
       </>}
     </>}
     <div className="row">
-      <button className="quiet" onClick={discard}>{copy[locale].cancel}</button>
-      <button className="secondary" onClick={() => { clear(); edit() }}>{t.type}</button>
+      <button className="quiet" disabled={sending} onClick={discard}>{copy[locale].cancel}</button>
+      <button className="secondary" disabled={sending} onClick={() => { clear(); edit() }}>{t.type}</button>
     </div>
   </div>
 }

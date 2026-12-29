@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import type { Server as HttpServer } from 'node:http'
 import express, { type Express, type ErrorRequestHandler } from 'express'
 import { Server, type Socket } from 'socket.io'
@@ -12,6 +13,8 @@ import { RoomGuard, roomLifetime } from './guard.ts'
 import { sameOrigin, type Site } from './hosting.ts'
 import type { Gateway } from './gateway.ts'
 import type { HostedLive } from './hosted-live.ts'
+import { voiceApi } from './voice-api.ts'
+import type { GuestRoom, PublicLive } from './public-live.ts'
 import { Speech } from './speech.ts'
 import { Ideas } from './ideas.ts'
 
@@ -71,6 +74,7 @@ export type Conversation = {
   invite: Invite | null
   expiresAt: number
   guard: RoomGuard
+  guest?: GuestRoom
   hosted?: {
     pending?: { expiresAt: number; code?: string }
     active?: { meter: Gateway; expiresAt: number }
@@ -106,20 +110,22 @@ function publish(c: Conversation) {
     voiceMode: owner?.mode ?? 'stock' as const,
   }
   c.participant.socket?.emit('snapshot', { ...shared, role: 'participant', invite: c.invite, operatorCode: c.code,
+    ...(c.guest && { guest: c.guest.view('participant') }),
     ...(usage && { usage: { attempts: usage.attempts, reserved: usage.reserved } }),
     ...(c.hosted && !c.family && !c.hosted.pending && c.invite && { canInviteLive: true }),
     ...(owner && { personal: owner.view() }) })
   const recognition = c.speech?.recognition
   c.family?.socket?.emit('snapshot', { ...shared, role: 'family', invite: null, operatorCode: null,
+    ...(c.guest && { guest: c.guest.view('family') }),
     ...(c.speech?.replayId && { replayId: c.speech.replayId }),
     ...(recognition && { recognition }) })
 }
 
 export function practice(app: Express, http: HttpServer, now = Date.now, gateway?: Gateway, site?: Site,
-  readReference?: () => Buffer, recording = false, hosted?: HostedLive) {
+  readReference?: () => Buffer, recording = false, hosted?: HostedLive, guests?: PublicLive) {
   const rooms = new Set<Conversation>()
   let personalUsed = false
-  if ((site?.origin || hosted) && (gateway || readReference || recording)) throw new Error('A hosted room cannot use the terminal operator or a personal reference')
+  if ((site?.origin || hosted || guests) && (gateway || readReference || recording)) throw new Error('A hosted room cannot use the terminal operator or a personal reference')
   const io = new Server<ClientEvents, ServerEvents>(http, {
     serveClient: false, maxHttpBufferSize: 16_384, transports: ['websocket'],
     // A phone losing connectivity can leave the TCP connection half-open.
@@ -127,7 +133,15 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     allowRequest: (req, done) => done(null, sameOrigin(req, site)),
   })
 
+  function interrupt(c: Conversation) {
+    c.ideas?.cancel()
+    cancelTranslation(c)
+    c.speech?.cancel()
+    c.guest?.store.interrupt()
+  }
+
   function disable(c: Conversation) {
+    c.guest?.pause()
     if (c.hosted?.pending) {
       delete c.hosted.pending
       c.invite = null
@@ -206,6 +220,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
   function close(c: Conversation, reason: 'expired' | 'ended' | 'left') {
     if (!rooms.delete(c)) return
     disable(c)
+    c.guest?.store.close()
     c.guard.change({ type: 'closed' })
     c.invite = null
     for (const seat of [c.participant, c.family]) {
@@ -243,6 +258,13 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     return { token: token(), expiresAt: Math.min(expiresAt, now() + inviteLifetime) }
   }
 
+  voiceApi(app, rooms, site, sweep, update, interrupt)
+  // A public deployment advertises only the UI mode in the entry document.
+  // The offline Practice story never needs a capabilities request.
+  if (guests) app.get(['/', '/index.html'], async (_req, res) => {
+    const html = await readFile('dist/client/index.html', 'utf8')
+    res.set('Cache-Control', 'no-store').type('html').send(html.replace('<html ', '<html data-guest="true" '))
+  })
   // Keep the socket's 16 KiB limit and the JSON API's 1 KiB limit intact.
   // Authenticate this one binary route before accepting any audio into memory.
   const audio = express.raw({ type: 'audio/wav', limit: maxQuestionBytes, inflate: false })
@@ -260,9 +282,15 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
         !Number.isSafeInteger(attempt) || attempt < 1 || !code.success || !req.is('audio/wav')) {
       return void res.sendStatus(403)
     }
+    const guest = c.guest
+    if (guest) {
+      if (guest.uploading.family || !guest.transfer.family() || !guest.allow.family()) return void res.sendStatus(429)
+      guest.uploading.family = true
+    }
     const abort = new AbortController()
     res.once('close', () => abort.abort())
     audio(req, res, async err => {
+      if (guest) guest.uploading.family = false
       const bytes: unknown = req.body
       req.body = undefined
       sweep()
@@ -297,8 +325,10 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     if (rooms.size >= 32) return void res.sendStatus(503)
     const expiresAt = now() + roomLifetime
     const participant = { session: token(), socket: null }
+    const guard = new RoomGuard(now)
     rooms.add({
-      guard: new RoomGuard(now), participant, family: null, invite: issue(expiresAt), expiresAt,
+      ...(guests && { guest: guests(guard.room.roomId, expiresAt) }),
+      guard, participant, family: null, invite: issue(expiresAt), expiresAt,
       ...(hosted && { hosted: {} }),
       optIn: false, code: null, speech: null, ideas: null, translation: null,
     })
@@ -312,8 +342,9 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       r.invite?.token === parsed.data.invite)
     if (!hosted || !c || !c.hosted || !c.participant.socket?.connected || c.family ||
         !hosted.authorize(req.headers.authorization) ||
-        [...rooms].some(r => r.hosted?.pending || r.speech)) return void res.sendStatus(403)
+        [...rooms].some(r => r.hosted?.pending || r.hosted?.active)) return void res.sendStatus(403)
     c.invite = issue(c.expiresAt)
+    delete c.guest
     c.hosted.pending = { expiresAt: c.invite.expiresAt }
     publish(c)
     res.sendStatus(204)
@@ -365,6 +396,23 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       guard.change({ type: 'interrupted' })
       update(c)
     })
+    socket.on('guestConsent', (raw, ack) => {
+      if (typeof ack !== 'function' || !active()) return
+      const parsed = permission.safeParse(raw)
+      const guest = c.guest
+      if (!guest || !parsed.success || guest.access[role] !== parsed.data.grant ||
+          !c.family?.socket?.connected || !c.participant.socket?.connected) return ack(false)
+      if (!parsed.data.allowed) disable(c)
+      else if (c.speech || guard.room.input) return ack(false)
+      else if (guest.accept(role)) {
+        c.optIn = true
+        c.ideas = new Ideas(guest.meter, guard)
+        c.translation = { permission: { grant: randomUUID(), allowed: true }, last: 0, job: null }
+        c.speech = new Speech(c, guest.meter, now, () => update(c), undefined, true)
+      }
+      update(c)
+      ack(true)
+    })
     socket.on('activateLive', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const parsed = z.strictObject({ code: z.string().regex(/^\d{6}$/), verified: z.literal(true) }).safeParse(raw)
@@ -384,7 +432,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     })
     socket.on('stopLive', ack => {
       if (typeof ack !== 'function' || !active()) return
-      if (!c.hosted?.active && !c.hosted?.pending) return ack(false)
+      if (!c.guest && !c.hosted?.active && !c.hosted?.pending) return ack(false)
       disable(c)
       update(c)
       ack(true)
@@ -394,7 +442,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const parsed = interpretation.safeParse(raw)
       if (role !== 'family' || !c.participant.socket?.connected || !parsed.success ||
           !guard.understand(parsed.data)) return ack(false)
-      c.speech?.cancel()
+      interrupt(c)
       ack(true)
       update(c)
     })
@@ -412,11 +460,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       if (role !== 'family' || !event.success || !c.participant.socket) return ack(false)
       const before = guard.room
       guard.change(event.data)
-      if (guard.room !== before) {
-        c.ideas?.cancel()
-        cancelTranslation(c)
-        c.speech?.cancel()
-      }
+      if (guard.room !== before) interrupt(c)
       ack(guard.room !== before)
       update(c)
     })
@@ -444,7 +488,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const parsed = translationRequest.safeParse(raw)
       const lease = c.translation
       const room = guard.room
-      const provider = c.hosted?.active?.meter ?? gateway
+      const provider = c.guest?.meter ?? c.hosted?.active?.meter ?? gateway
       if (!provider || !lease || lease.job || !c.speech?.live || c.speech.playing || !parsed.success ||
           room.closed || room.input || role !== 'participant' || !c.family?.socket?.connected) return ack(null)
       const event = parsed.data
@@ -459,10 +503,11 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const source = event.purpose === 'interpretation' ? guard.pendingCheck(event.checkId) : q
       // Only sent family words with explicit translation permission can be read.
       // For a participant's own draft the request itself is the opt-in.
+      if (event.purpose === 'reading' && q && q.note && !q.note.speaker) return ack(null)
       const words = event.purpose !== 'spoken'
         ? source && lease.permission.allowed && { input: source.text, source: source.language }
         : { input: event.input, source: event.source }
-      if (!words || words.source === event.target) return ack(null)
+      if (!words || words.source === event.target || (c.guest && !c.guest.allow.participant())) return ack(null)
       const job = new AbortController()
       lease.job = job
       lease.last = event.attempt
@@ -485,14 +530,15 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       if (typeof ack !== 'function' || !active()) return
       const result = ideaRequest.safeParse(raw)
       const ideas = c.ideas
-      if (!ideas || !result.success || !canAnswer(result.data) || !c.speech?.live || c.speech.playing) {
+      if (!ideas || !result.success || !canAnswer(result.data) || !c.speech?.live || c.speech.playing ||
+          (c.guest && !c.guest.allow.participant())) {
         return ack({ status: 'unavailable' })
       }
       const response = await ideas.request(result.data)
       if (!active() || c.ideas !== ideas) return ack({ status: 'unavailable' })
       // Only this requesting socket receives ideas. Never publish a completion.
       ack(response)
-      if (c.hosted) update(c)
+      if (c.hosted || c.guest) update(c)
     })
     socket.on('cancelIdeas', raw => {
       if (role !== 'participant' || !active()) return
@@ -514,9 +560,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
       const { interim, ...review } = parsed.data
       const ticket = guard.sendText({ ...review, voice: 'text' })
       if (!ticket) return ack(false)
-      c.ideas?.cancel()
-      cancelTranslation(c)
-      c.speech?.cancel()
+      interrupt(c)
       guard.delivered(ticket, interim)
       ack(true)
       update(c)
@@ -532,7 +576,9 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
     socket.on('speak', (raw, ack) => {
       if (typeof ack !== 'function' || !active()) return
       const parsed = speak.safeParse(raw)
-      if (!c.speech || !parsed.success || !canAnswer(parsed.data)) return ack(false)
+      if (!c.speech || !parsed.success || !canAnswer(parsed.data) ||
+          (c.guest && !c.guest.allow.participant())) return ack(false)
+      c.guest?.store.interrupt()
       c.ideas?.cancel()
       cancelTranslation(c)
       void c.speech.speak(parsed.data, ack)
@@ -571,6 +617,7 @@ export function practice(app: Express, http: HttpServer, now = Date.now, gateway
         close(c, 'left')
       } else if (role === 'participant' && !c.family && (command === 'invite' || command === 'revoke')) {
         if (c.hosted) disable(c)
+        if (guests && !c.guest) c.guest = guests(guard.room.roomId, c.expiresAt)
         c.invite = command === 'invite' ? issue(c.expiresAt) : null
         ack(true)
         publish(c)

@@ -4,6 +4,7 @@ import { practiceQuestions } from '../translation.ts'
 import { Arrow, LanguageChoice } from './controls.tsx'
 import { copy } from './copy.ts'
 import { FamilyArt } from './family-art.tsx'
+import { voiceCopy } from '../voice.ts'
 import { firstUse } from './first-use-copy.ts'
 import { questionCopy } from './question-copy.ts'
 import { Story } from './story.tsx'
@@ -12,13 +13,14 @@ import './first-use.css'
 
 export type Entry = {
   locale: Language
+  publicRooms?: boolean
   start: () => void
   working: boolean
   unavailable: boolean
   how: () => void
 }
 
-function How({ locale, close }: { locale: Language; close: () => void }) {
+function How({ locale, close, publicRooms }: { locale: Language; close: () => void; publicRooms: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const t = firstUse[locale]
   const tr = translationCopy[locale]
@@ -31,7 +33,11 @@ function How({ locale, close }: { locale: Language; close: () => void }) {
     <h3>{copy[locale].practice}</h3>
     <p>{t.local}</p>
     <p>{t.translate}</p>
-    <p>{t.permission}</p>
+    {publicRooms ? <>
+      <h3>{voiceCopy[locale].enable}</h3>
+      <p>{voiceCopy[locale].consent}</p>
+      <p>{voiceCopy[locale].privacy}</p>
+    </> : <><p>{t.permission}</p>
     <div className="example-note">
       <strong>{tr.practice}</strong>
       {languages.filter(({ code }) => ['kn-IN', 'ml-IN', 'en-IN', locale].includes(code)).map(({ code }) => <p lang={htmlLang(code)} key={code}>{practiceQuestions[0]![code]}</p>)}
@@ -39,14 +45,14 @@ function How({ locale, close }: { locale: Language; close: () => void }) {
       <p>{questionCopy[locale].examples} → {copy[locale].confirm} → {tr.reading} → {tr.example}</p>
     </div>
     <p>{t.evidence}</p>
-    <h3>{t.live}</h3>
-    <ol>{[t.hear, t.suggest, t.speak, t.voice].map(line => <li key={line}>{line}</li>)}</ol>
+    <h3>{t.live}</h3></>}
+    <ol>{[t.hear, t.suggest, t.speak, ...(publicRooms ? [] : [t.voice])].map(line => <li key={line}>{line}</li>)}</ol>
     <p>{t.unavailable}</p>
     <small>{t.rooms}</small>
   </dialog>
 }
 
-function Landing({ locale, working, unavailable, start, experience, how }: Entry & { experience: () => void }) {
+function Landing({ locale, publicRooms, working, unavailable, start, experience, how }: Entry & { experience: () => void }) {
   const t = firstUse[locale]
   const room = copy[locale]
   return <main className="landing">
@@ -56,18 +62,21 @@ function Landing({ locale, working, unavailable, start, experience, how }: Entry
     </div>
     <FamilyArt locale={locale} label={t.art}/>
     <div className="entry-actions">
+      {publicRooms && <button className="experience" disabled={working} onClick={start}>
+        {working ? room.connecting : t.start} <Arrow/>
+      </button>}
       <div className="try">
-        <button className="experience" onClick={experience} disabled={working} aria-describedby="pace">
+        <button className={publicRooms ? 'text-link' : 'experience'} onClick={experience} disabled={working} aria-describedby="pace">
           <svg viewBox="0 0 26 26" width="25" height="25" aria-hidden="true">
             <circle cx="13" cy="13" r="11"/><path fill="currentColor" stroke="none" d="m10 7.75 8.5 5.25-8.5 5.25Z"/>
           </svg>
-          {t.try}
+          {publicRooms ? voiceCopy[locale].example : t.try}
         </button>
         <small id="pace">{room.practice} · {t.duration}<span>{t.off}</span></small>
       </div>
-      <button className="text-link" disabled={working} onClick={start}>
+      {!publicRooms && <button className="text-link" disabled={working} onClick={start}>
         {working ? room.connecting : t.start} <Arrow/>
-      </button>
+      </button>}
       {unavailable && <p className="notice" role="alert">{room.unavailable}</p>}
     </div>
     <div className="footnote">
@@ -108,6 +117,6 @@ export function FirstUse(props: Omit<Entry, 'how'> & {
     </header>
     {example ? <Story {...props} how={how} guideOpen={guide}/>
       : <Landing {...props} experience={() => setExample(true)} how={how}/>}
-    {guide && <How locale={locale} close={() => setGuide(false)}/>}
+    {guide && <How publicRooms={!!props.publicRooms} locale={locale} close={() => setGuide(false)}/>}
   </div>
 }

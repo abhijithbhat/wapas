@@ -1,5 +1,32 @@
 # Wapas status
 
+## Stage 11A.1 · Public Live and two-way voice
+
+**Local implementation only.** The owner reports Stage 11A on Render. Public access requires deploying this version and setting the [server opt-in and limits](DEPLOY.md#public-live-on-render). The ordinary Stage 11A route had only Practice capabilities. An owner key in Render did not authorize that route. No production settings, credentials, paid plan, billing, Git history or deployment changed in this stage.
+
+### Changes
+
+- With public Live enabled, either entry button opens a regular room. The linked devices get separate room permissions. They can use text and original voice immediately. Both must consent before provider use. The owner invitation stays separate and personal cloning stays disabled on hosting. The Practice story remains independent.
+- Both people can start a conversation, record up to 15 seconds, preview, retry, cancel, send an original or transcribe privately and edit. Synthetic speech requires the displayed words, chosen stock voice and deliberate action. Incoming recordings need the sender’s permission and the listener’s opt-in before any provider processing. Reading and listening preferences stay per tab.
+- Authenticated HTTP carries audio, with the Socket.IO ceiling unchanged at 16 KiB. Only opaque note metadata goes in shared history. The room keeps up to 24 delivered clips and 6 MiB of audio plus 2 MiB of private listening audio. End and expiry drop the store. A disconnect cancels in-flight work and rotates credentials. Rejoining preserves delivered originals and open-tab text drafts. Both people must grant Live again. A reload can lose unsent work.
+- Public defaults are eight active Live pairs, 120 provider attempts or estimated units per room and 300 estimated units across one server process. Rate limits protect each seat, room and process. Public consent cannot refill the room allowance. **Restarts reset the public allowance.** Anonymous callers can occupy capacity or use up the enabled allowance. The app cannot protect a durable account-wide reserve across deployments, other keys or repeated restarts.
+
+### Evidence and limits
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 624 passed in 18 files, including transfer isolation, stale permission, duplicate delivery, consent, memory, expiry, concurrent rooms and usage limits. |
+| `npm run lint`, `npm run typecheck`, `npm run build`, `git diff --check` | Passed. Vite warned about a 895.68 kB minified client bundle. Only the existing approved Kannada Practice WAV was packaged. A client marker scan found no provider endpoints, key names or server-only environment flags. |
+| WebKit full local regression run | 257 passed at the first checkpoint, before the final public failure, layout, permission and suggestion cases were added. |
+| Chrome and WebKit Live checks | 14 passed in each browser on the final build. The 11 [public](../e2e/public-live.pw.ts) and 3 [owner](../e2e/hosted-live.pw.ts) tests use independent contexts and local provider substitutes. The phone layout check covers all eleven display languages at 320 px and an independent 1280 px desktop. |
+| Genuine provider check | Five HTTP 200 responses from the real adapters with fictional content. Hindi stock input → automatic Hindi transcript → Telugu text, plus Kannada text → Hindi text → Hindi stock audio. Non-silent PCM and expected Hindi and Telugu wording were checked programmatically. Five estimated units reserved. The actual Indus debit is unknown. |
+
+**Reproduce offline** with `WAPAS_TEST_BROWSER=webkit npm run test:e2e -- --workers=3` for the full suite. For the two hosted paths run `npm run test:e2e -- e2e/public-live.pw.ts e2e/hosted-live.pw.ts` and repeat with `WAPAS_TEST_BROWSER=webkit`. Keep local provider credentials unset. These tests use synthetic microphone samples. [Detailed checks](TESTING.md#local-browser-and-server-evidence) distinguish fixture results from [real provider results](TESTING.md#genuine-provider-evidence).
+
+**Open risks.** No deployed Live visitor, physical phone microphone, human listening or native-speaker assessment was tested. Real Prism and 105B responses, mixed speech and all other language combinations were outside the five-request smoke check. Simultaneous provider operations in one room can require a retry. Outgoing speech stays bounded at 80 characters and 240 bytes. Private listening accepts up to 240 characters and 720 bytes and a bounded provider response. Long or unsupported results can fail. Keep the original or send text. No end-to-end encryption, provider deletion guarantee or accessibility certification is claimed.
+
+**Next manual check.** After operator deployment, use [two fresh devices and fictional plans](TESTING.md#public-visitor-check). Confirm the actual cold start, original voice playback, Telugu reading, Hindi speech and credit usage, then verify the public disable switch. No Stage 11B work.
+
 ## Stage 11A · Controlled hosted Live
 
 **Local implementation ready for a supervised Render trial.** The existing deployment is unchanged. No credentials were read from the owner's account, no provider requests or billing changes were made, and no Git staging, commits, push, publishing or deployment took place. [Owner setup, limits, verification and rollback](DEPLOY.md#stage-11a-on-the-existing-render-service).

@@ -3,7 +3,7 @@ import { questionWave } from '../src/question-audio.ts'
 
 // Never use a real input device. The native case creates a disconnected
 // Web Audio destination to exercise actual encoding and decoding in each engine.
-export async function microphone(page: Page, mode: 'native' | 'stub' | 'denied' | 'unsupported' | 'empty' | 'delayed' = 'stub') {
+export async function microphone(page: Page, mode: 'native' | 'stub' | 'denied' | 'unsupported' | 'empty' | 'delayed' = 'stub', frames = 4000) {
   await page.addInitScript(({ mode, bytes }) => {
     const log = () => document.documentElement.dataset
     window.addEventListener('pointerdown', e => { log().pointer = String(e.pointerId) }, true)
@@ -53,5 +53,5 @@ export async function microphone(page: Page, mode: 'native' | 'stub' | 'denied' 
       }
     }
     Object.defineProperty(window, 'MediaRecorder', { value: FakeRecorder })
-  }, { mode, bytes: Array.from(questionWave(new Float32Array(4000).fill(.1))) })
+  }, { mode, bytes: Array.from(questionWave(new Float32Array(frames).fill(.1))) })
 }

@@ -1,3 +1,42 @@
+# Stage 11A.1 · Public rooms and voice
+
+**Baseline supplied by the owner.** Ordinary Stage 11A links opened Practice. The microphone offered a sample and unfamiliar Hindi and Kannada sentences could not use Translate. A disconnect revoked the private grant. These are reported observations, separate from local tests. No production traffic was needed for the regression checks.
+
+## Public visitor check
+
+Allow about two minutes after the [service](https://wapas-cu1d.onrender.com/) wakes and the operator has [enabled public Live](DEPLOY.md#public-live-on-render). Use two willing people or separate browser profiles. Use fictional words only. Transcription, translation and synthetic voice use the operator’s credits. Skip recording if anyone prefers typing.
+
+1. **0–25 seconds.** On the replying phone choose **Start a family conversation**. Share the one-use link privately with the asking phone. Select **Join as family**. Both choose **Allow Live**. Check **Connected** and **Live** on both screens. There should be no owner prompt.
+2. **25–55 seconds.** On the asking phone use **Ask by voice**, allow the microphone and record “मैं कल आ रही हूँ।” Stop and listen. Nothing should have arrived yet. Select **Transcribe**, correct the text or language if needed, then **Send question**. Typing the same line works too. On the replying phone choose **Read question in → తెలుగు**. Check that both the Hindi original and a Telugu reading meaning “నేను రేపు వస్తున్నాను.” are visible.
+3. **55–90 seconds.** Type “ನಾನು ಕಾಯುತ್ತೇನೆ.” Choose **Send in → हिन्दी → Translate**. Check the wording, revise it if necessary, review the stock voice and approve the exact words. Use **Speak** only when ready. The asking phone chooses **Play**, then **Replay**. The answer should stay attached to the first question.
+4. **90–120 seconds.** Choose **Stop Live**. Send a short fictional original recording with **Ask by voice → Stop recording → Send voice**. On the other phone use **Play original** and reply with **Record voice → Stop recording → Send voice**. Check playback on the first phone, then **End room**. A person can also cancel or remain silent. Silence establishes nothing.
+
+**Optional second pass.** With Live on, allow listener processing before sending each original. On the receiving phone expand the transcript controls, consent to processing and choose **Read in my language** and **Listen in my language**, first Kannada and then Hindi in the other direction. Compare original and synthetic playback. Try Sunday, begin recording a reply, interrupt with Monday, then stop. Delivery must remain paused until the sender reselects Sunday. Check the source on both screens. Test a short offline interval and renew both permissions without reloading. Record only outcomes, never links, audio or private words.
+
+## Local browser and server evidence
+
+The final run passed 624 Vitest checks and 14 Live cases each in system Chrome and Playwright WebKit. A separate earlier full WebKit run passed 257 cases. These counts overlap. The final Live cases include delayed generation, the private owner workflow, an incorrect owner credential and eleven display languages on a 320 px viewport.
+
+[Public browser cases](../e2e/public-live.pw.ts) use the compiled client, independent contexts, local sockets, a fake microphone with temporary WAV samples and a scripted provider. The recordings contain no human speech. The named languages describe the selected or scripted provider inputs and outputs. These checks can establish the route, request content, controls, metadata and browser playback events. They cannot establish acoustic quality or successful paid browser traffic.
+
+| Scenario | Observed in local tests |
+| --- | --- |
+| Custom speech and translation | A private Hindi transcript could be edited and sent. Choosing Telugu requested the submitted text immediately and kept the original visible. A new English flower-pot question used its own input and the remembered Telugu shortcut. |
+| Nonspeaking reply | A Kannada draft stayed private. Hindi speech waited for exact approval. The labelled playback and replay used one generation and kept the selected question. |
+| Two-way originals | Stopping did not send. Either person could initiate, send the recording or use an edited transcript. The received player showed duration and progress, paused, resumed and replayed. Stock listening used the selected speaker. Reusing the reading for listening did not retranscribe or retranslate. |
+| Independent permissions | Both guests had to allow Live. Original exchange with Live stopped made zero provider calls. A speaker who omitted processing consent did not offer the listener a transcription action. Family suggestions needed separate consent. Scripted Prism and 105B choices stayed private. |
+| Recovery and cancellation | Two rooms were active independently. Monday interrupted an active Sunday recording. Send stayed blocked until Sunday was selected and both histories showed Sunday. On reconnect the draft was still private and needed deliberate continuation. Both devices consented again. |
+| Provider faults | A failed transcription left an unsent preview. Translation and synthesis failures preserved original playback, with a readable translation where one had succeeded. No example or automatic paid retry appeared. |
+| Isolation | [HTTP and Socket.IO tests](../tests/practice.test.ts) compared the delivered WAV with the uploaded bytes, denied a second room with the correct recording ID, rejected a stale token, wrong origin, duplicate upload and oversized body, and denied access after closure. [Store tests](../tests/public-live.test.ts) checked memory bounds, cached audio clearing, expiry, capacity, repeat activations and a shared non-refundable allowance. |
+
+A WebKit check exposed a pause action before audio actually played. The control now waits for the browser’s playing event. After adding playback to paused cards, a position-based test clicked playback instead of **Continue reply**. The check now targets that named action and verifies both controls. A narrow-phone review also caught an inferred interface-language label on an untranscribed recording. The language now appears with the transcript.
+
+## Genuine provider evidence
+
+One bounded local adapter check used five existing-credit requests and fictional content. The [Bulbul](https://docs.sarvam.ai/api-reference/text-to-speech/convert) Hindi input and output both produced non-silent PCM. [Saaras](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) detected Hindi in the generated 16 kHz input and returned the expected words. [Sarvam Translate](https://docs.sarvam.ai/api-reference/text/translate-text) returned the expected Telugu line from Hindi after punctuation and spacing normalization. The Kannada → Hindi response passed the adapter checks and supplied the second speech request. All five returned HTTP 200. The gateway reserved five estimated units. No balance or exact debit was verified. No personal audio was supplied.
+
+The provider check ran independently of the browser fixtures. A deployed end-to-end exchange, actual microphone, human intelligibility, native-language review, code-mixed recording quality, real [Prism](https://docs.sarvam.ai/api-reference/decisions/systemone) and [105B](https://docs.sarvam.ai/api/token-factory/chat-completions) output and sustained public traffic still require independent verification. See [current results and limitations](STATUS.md).
+
 # Stage 11A · Hosted Live fixtures
 
 **Reported by the owner on the public Practice deployment.** Recording offered a sample instead of a transcript. A custom Hindi message did not translate on choosing Telugu. Rooms delivered text only. No recording or account data was collected. [Root causes and audit](STATUS.md#stage-11a--controlled-hosted-live).

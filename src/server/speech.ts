@@ -17,8 +17,8 @@ type Job = {
   phase: 'synthesis' | 'ready' | 'checking' | 'granted' | 'playing'
 }
 
-// Exists only for the operator's paired room. Audio is a one-time socket event,
-// never part of a snapshot, a reconnect payload or a download endpoint.
+// Approved participant speech uses one scoped socket delivery. The receiving
+// browser can replay the same stock audio with fresh server permission.
 export class Speech {
   #room: Conversation
   #gateway: Gateway
@@ -56,8 +56,10 @@ export class Speech {
   }
 
   get live() {
+    const guest = this.#room.guest
+    const available = guest ? !guest.limited() || guest.store.busy || !!this.#room.translation?.job : !this.#gateway.depleted
     return this.#gateway.live(this.#room.guard.room.roomId) &&
-      (!!this.#job || !!this.#replay || !!this.#recording || !this.#gateway.depleted)
+      (!!this.#job || !!this.#replay || !!this.#recording || available)
   }
 
   // Keep the transcript out of snapshots, question history and the other socket.
@@ -109,7 +111,7 @@ export class Speech {
 
   finish() {
     const job = this.#job
-    if (!job || !this.playing || !this.#room.hosted || job.ticket.voice === 'personal' ||
+    if (!job || !this.playing || (!this.#room.hosted && !this.#room.guest) || job.ticket.voice === 'personal' ||
         !this.#valid(job)) return this.cancel()
     this.#job = null
     if (!job.replay) job.until = this.#now() + 30_000

@@ -33,10 +33,12 @@ export class Gateway {
   #ideas = { prism: 0, drafts: 0, accepted: 0, neutral: 0, unavailable: 0 }
 
   #limit: number
-  #reserve: (() => boolean) | undefined
+  #reserve: ((charge: number) => boolean) | undefined
+  #guestUntil: number | undefined
 
   constructor(readKey: () => string | undefined, send: typeof fetch, now = Date.now, limits = defaults,
-    hosted?: { limit: 10; reserve: () => boolean }) {
+    hosted?: { limit: number; reserve: (charge: number) => boolean; guestUntil?: number }) {
+    this.#guestUntil = hosted?.guestUntil
     this.#limit = hosted?.limit ?? 5
     this.#reserve = hosted?.reserve
     this.#readKey = readKey
@@ -108,11 +110,21 @@ export class Gateway {
   }
 
   enable(roomId: string, confirmation: string) {
-    if (confirmation !== 'verified-' + this.#limit || !roomId || this.busy || this.depleted) return false
+    if (this.#guestUntil !== undefined || confirmation !== 'verified-' + this.#limit) return false
+    return this.#open(roomId)
+  }
+
+  enableGuest(roomId: string) {
+    if (!this.#guestUntil || this.#guestUntil <= this.#now()) return false
+    return this.#open(roomId)
+  }
+
+  #open(roomId: string) {
+    if (!roomId || this.busy || this.depleted) return false
     try {
       const key = this.#readKey()
       if (!key || !/^[!-~]{1,512}$/.test(key)) return false
-      this.#grant = { roomId, key, expires: this.#now() + liveLifetime }
+      this.#grant = { roomId, key, expires: this.#guestUntil ?? this.#now() + liveLifetime }
       return true
     } catch { return false }
   }
@@ -134,8 +146,9 @@ export class Gateway {
       transcribe(this.#send, key, file, language, signal))
   }
 
-  async speak(review: Review, cancelled: AbortSignal, reference?: Reference): Promise<ArrayBuffer | null> {
-    const body = reference ? null : requestBody(review)
+  async speak(review: Review | Pick<Review, 'roomId' | 'text' | 'voice' | 'language'>, cancelled: AbortSignal,
+    reference?: Reference, listening = false): Promise<ArrayBuffer | null> {
+    const body = reference ? null : requestBody(review, listening && !!this.#guestUntil)
     if (reference ? review.voice !== 'personal' || !personalText(review.language, review.text) : !body) return null
     // Count UTF-8 bytes as characters and round each attempt up to a whole credit.
     const bytes = Buffer.byteLength(review.text)
@@ -156,7 +169,7 @@ export class Gateway {
       if (this.#cloneStarts.length >= 2) return null
       this.#cloneStarts.push(now)
     }
-    if (this.#reserve && !this.#reserve()) return null
+    if (this.#reserve && !this.#reserve(reserve)) return null
     this.#attempts++
     this.#reserved += reserve
     this.#bytes += bytes
@@ -174,9 +187,9 @@ export class Gateway {
       signal.throwIfAborted()
       return this.#grant === grant && this.live(roomId) ? result : null
     } catch {
-      // Never propagate provider bodies, headers, or errors. Require a new operator
-      // check after any provider failure or uncertain timeout.
-      if (this.#grant === grant && !cancelled.aborted) this.disable()
+      // Never propagate provider errors or retry automatically. Private operator
+      // grants require a new check. Guest retries keep the original reservations.
+      if (this.#grant === grant && !cancelled.aborted && !this.#guestUntil) this.disable()
       return null
     } finally {
       signal.removeEventListener('abort', abort!)

@@ -38,7 +38,7 @@ export class Ideas {
     const permission = this.#permission
     if (!permission.allowed || event.grant !== permission.grant || this.#job || event.attempt <= this.#last ||
         room.closed || room.input || room.roomId !== event.roomId || room.generation !== event.generation ||
-        !question || question.id !== event.questionId || question.revision !== event.revision) {
+        !question || (question.note && !question.note.speaker) || question.id !== event.questionId || question.revision !== event.revision) {
       return { status: 'unavailable' }
     }
     this.#last = event.attempt

@@ -500,3 +500,30 @@ header.in-room { flex-wrap: wrap; }
 .operator input[type="password"] { display: block; width: 100%; min-height: 48px; font: inherit; }
 .live-panel code { display: inline-block; letter-spacing: .12em; font-size: 1.2em; }
 .live-panel .row { flex-wrap: wrap; }
+
+.guest-consent { border-inline-start: .32rem solid var(--green); }
+.voice-note, .voice-tools, .voice-player, .voice-draft { min-width: 0; max-width: 100%; }
+.voice-note {
+  background: #f1f6ed;
+  border: 1px solid #d3e0cd;
+  border-radius: 1rem;
+  padding: clamp(.65rem, 2vw, 1rem);
+}
+.voice-note .row, .voice-tools .row { flex-wrap: wrap; gap: .55rem; }
+.voice-note .listen, .mic .listen { margin: .3rem 0; }
+.voice-note p, .voice-tools p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.voice-note summary, .voice-tools summary { line-height: 1.55; color: var(--green); }
+.voice-tools select:not(.picker select) {
+  color: var(--green);
+  border: 1px solid var(--line);
+  padding: .5rem;
+  border-radius: .75rem;
+  max-width: 100%;
+}
+.voice-player progress { width: 100%; height: .6rem; accent-color: var(--accent); }
+.voice-player span { font-variant-numeric: tabular-nums; color: var(--muted); }
+.voice-draft blockquote { border-inline-start: .25rem solid var(--accent); padding-inline-start: .75rem; }
+
+html[data-guest] .entry-actions > .experience { text-wrap: balance; }
+.voice-note summary, .voice-tools summary { min-height: 44px; padding-block: .45rem; }
+.voice-note .listen input, .mic .listen input { flex-shrink: 0; }

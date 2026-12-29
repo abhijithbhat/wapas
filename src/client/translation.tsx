@@ -6,6 +6,7 @@ import { checks, needsTranslation, readingQuestion, translationFor, verified, ty
 import type { Profile, Purpose } from '../translation.ts'
 import { LanguageChoice } from './controls.tsx'
 import { copy } from './copy.ts'
+import { preferred, rememberPreference } from './voice.tsx'
 import { questionCopy } from './question-copy.ts'
 import { liveCopy } from './live-copy.ts'
 import { translationCopy } from './translation-copy.ts'
@@ -15,6 +16,7 @@ type Controls = Local & {
   purpose: Purpose
   live: boolean
   translation: TranslationPermission | undefined
+  guest: boolean
   hosted: boolean
   translate: (purpose: Purpose, reading?: Language) => void
   composing: (value: boolean) => void
@@ -132,7 +134,8 @@ export function TranslationPanel(props: Controls) {
   const chosen = reading ? state.reading?.language : draft.spoken
   const language = chosen ?? source
   const request = translationFor(state, purpose)
-  const enabled = !live || (translation && (!reading || translation.allowed))
+  const enabled = live ? translation && (!reading || translation.allowed) : !props.guest
+  const saved = preferred('read', source)
   const toggle = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const pending = preview?.origin === 'loading'
@@ -143,11 +146,16 @@ export function TranslationPanel(props: Controls) {
       <span>{label}</span>
       <span>{!chosen && t.original + ' · '}<bdi lang={htmlLang(language)}>{languageInfo(language).label}</bdi></span>
     </button>
-    {!live && (open || (request && !preview?.text)) && <small>{hint.examples}</small>}
+    {props.guest && live && reading && enabled && !chosen && saved !== source &&
+      <button className="outline" disabled={disabled} onClick={() => translate('reading', saved)}>
+        {label} · {languageInfo(saved).label}
+      </button>}
+    {!props.guest && !live && (open || (request && !preview?.text)) && <small>{hint.examples}</small>}
     {reading && props.hosted && !enabled && <small>{hint.permission}</small>}
     {open && reading && props.hosted && enabled && <small>{hint.read}</small>}
     {open && <LanguageButtons label={label} language={language} disabled={disabled}
       change={value => {
+        if (reading && props.guest) rememberPreference('read', value)
         if (value !== chosen) {
           if (props.hosted && reading && enabled && value !== source) translate('reading', value)
           else act({ type: purpose, language: value })
@@ -175,7 +183,10 @@ export function TranslationPanel(props: Controls) {
       {!reading && <Shortcuts {...props} target />}
     </div>}
     {!reading && needsTranslation(draft) && <small>{t.unsure}</small>}
-    {chosen && <button disabled={disabled} className="outline" onClick={() => act({ type: purpose, language: null })}>
+    {chosen && <button disabled={disabled} className="outline" onClick={() => {
+      if (props.guest && reading) rememberPreference('read', source)
+      act({ type: purpose, language: null })
+    }}>
       {reading ? t.original : t.useOriginal}
     </button>}
   </div>

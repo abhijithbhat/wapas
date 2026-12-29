@@ -19,7 +19,7 @@ export type PersonalAction =
   | { action: 'accept'; sendId: string }
   | { action: 'select'; language: Language }
 export type SpeakRequest = Review & { interim: boolean; preview?: boolean | undefined; grant?: string | undefined }
-export type Reply = Pick<Review, 'language' | 'text'> & { sendId: string; voice?: string } & (
+export type Reply = Pick<Review, 'language' | 'text'> & { sendId: string; voice?: string; note?: VoiceNote } & (
   | { kind: 'reply'; source: Question; interim: boolean }
   | { kind: 'message'; messageId: string }
   | { kind: 'clarification'; messageId: string; originalId: string; checkId?: string }
@@ -44,7 +44,15 @@ export function checkable(room: Room, replies: readonly Reply[], originalId: str
     !replies.some(r => r.kind === 'clarification' && r.originalId === originalId)
 }
 
+export type Guest = {
+  grant: string
+  accepted: boolean
+  status: 'open' | 'full' | 'limit' | 'offline' | 'retry'
+}
+export type VoiceNote = { id: string; seconds: number; process: boolean; speaker?: string }
+
 export type Snapshot = {
+  guest?: Guest
   room: Room
   role: Role
   paired: boolean
@@ -85,6 +93,7 @@ export type IdeaRequest = QuestionRef & Pick<Room, 'roomId' | 'generation'> & {
 }
 type Ack = (ok: boolean) => void
 export interface ClientEvents {
+  guestConsent: (event: { grant: string; allowed: boolean }, reply: Ack) => void
   activateLive: (confirmation: { code: string; verified: true }, reply: Ack) => void
   stopLive: (reply: Ack) => void
   replay: (sendId: string, reply: Ack) => void

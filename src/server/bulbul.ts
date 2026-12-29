@@ -4,9 +4,14 @@ import { readAudioResponse, samples } from './audio.ts'
 
 const endpoint = 'https://api.sarvam.ai/text-to-speech'
 
-export function requestBody({ language, text, voice }: Review) {
+export function requestBody({ language, text, voice }: Pick<Review, 'language' | 'text' | 'voice'>, listening = false) {
   const speaker = stockVoice(language, voice)?.speaker
-  if (!speaker || !speakable(text)) return null
+  // A received 15-second recording can be longer than a short outgoing reply.
+  // Allow one bounded reading, never split or silently truncate it.
+  const valid = listening
+    ? text.trim() && !/\p{Surrogate}/u.test(text) && [...text].length <= 240 && Buffer.byteLength(text) <= 720
+    : speakable(text)
+  if (!speaker || !valid) return null
   const body = JSON.stringify({
     model: 'bulbul:v4-flash', text, language_code: language, speaker,
     output_audio_codec: 'wav', speech_sample_rate: sampleRate,

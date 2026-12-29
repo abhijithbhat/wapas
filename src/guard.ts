@@ -2,7 +2,7 @@ import {
   advance, current, maxReplies, maxText, newRoom, sameBinding, sameTicket,
   type Binding, type HoldChange, type Input, type QuestionRef, type Review, type Room, type Target, type Ticket,
 } from './room.ts'
-import { checkable, originalFor, type Interpretation, type Reply, type ResponseChoice, type Understanding } from './protocol.ts'
+import { checkable, originalFor, type Interpretation, type Reply, type VoiceNote, type ResponseChoice, type Understanding } from './protocol.ts'
 
 // A room has at most one in-flight send. Never recreate it from a reconnect payload.
 export class TurnGuard {
@@ -71,9 +71,9 @@ export class TurnGuard {
     this.#send = null
   }
 
-  change(event: Input | { type: 'closed' | 'interrupted' }) {
+  change(event: Input | { type: 'closed' | 'interrupted' }, note?: VoiceNote) {
     if (event.type === 'interrupted') this.releaseHold()
-    const command = event.type === 'confirmed' ? { ...event, id: this.#id() } : event
+    const command = event.type === 'confirmed' ? { ...event, id: this.#id(), ...(note && { note }) } : event
     this.#advance(advance(this.room, command))
   }
 
@@ -124,10 +124,10 @@ export class TurnGuard {
   }
 
   // Called only when text is accepted or the family confirms playback started.
-  delivered(ticket: Ticket, interim: boolean) {
+  delivered(ticket: Ticket, interim: boolean, note?: VoiceNote) {
     const { sendId, text, language, voice } = ticket
     if (this.#send?.ticket.sendId === sendId) this.#send = null
-    const item = { sendId, text, language, ...(voice !== 'text' && { voice }) }
+    const item = { sendId, text, language, ...(note && { note }), ...(voice !== 'text' && { voice }) }
     if (ticket.kind === 'clarification') {
       this.#replies.push({ ...item, kind: ticket.kind, messageId: ticket.messageId, originalId: ticket.originalId,
         ...(ticket.checkId && { checkId: ticket.checkId }) })

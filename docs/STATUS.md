@@ -1,5 +1,11 @@
 # Wapas status
 
+## Stage 12 · GitHub README
+
+- Reworked the [README](../README.md) around the Sunday interruption, guided Practice and a two-phone Live walkthrough. The [banner](assets/wapas.svg) adapts the existing family illustration. Provider and test claims use earlier [recorded evidence](TESTING.md).
+- Offline checks passed for the static SVG, 34 local links and asset references, both legacy README anchors and both Mermaid diagrams. Local Chromium previews at 320, 390 and 932 px showed no horizontal overflow with the details expanded. `git diff --check` passed.
+- Documentation only. No application tests, builds, provider calls or deployment. No public demo video URL was available. GitHub’s hosted rendering and external links remain unchecked. Next, preview the two diagrams and the mobile walkthrough on GitHub.
+
 ## Stage 11C.1 · Voice translation in both directions
 
 **Local changes on main, base `9d0173f`.** No commit, push, deployment or billing change. See [test evidence](TESTING.md#stage-11c1) for the owner's observation, controlled reproduction and Live checks.
